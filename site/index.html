@@ -1,0 +1,505 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC/USDT · Market pressure</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#0b0e14;--panel:#121720;--edge:#252d39;--soft:#94a3b8;--fg:#edf2fa;--up:#38d6ae;--down:#ff7185;--gold:#fbc475;--blue:#79b4ff;--violet:#b59bff;--mono:ui-monospace,'SFMono-Regular',Consolas,'Liberation Mono',monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1490px;width:94%;margin:auto}
+header{border-bottom:1px solid var(--edge);background:#0f131b}
+header>div,.row,.section,.split,.pair,button,.controls,h2,.status{display:flex;align-items:center;gap:10px}
+header>div{height:75px;gap:20px}
+.pair{font-size:20px;font-weight:700;letter-spacing:-.7px}
+.coin{background:#ff992a;width:33px;height:33px;border-radius:50%;display:grid;place-items:center;transform:rotate(12deg);color:white;font:700 25px/1 Arial}
+#quote{font-size:21px;font-weight:600;border-left:1px solid var(--edge);padding-left:20px;letter-spacing:-.55px}
+#change{font-size:12px;font-weight:600}
+.status{margin-left:auto;font-size:12px;color:var(--soft);gap:7px}
+.status:before{content:'';height:7px;width:7px;border-radius:100%;background:var(--gold)}
+.status.ok:before{background:var(--up);box-shadow:0 0 10px #38d6ae65}
+button,a{color:inherit;font:inherit;cursor:pointer}
+button{border:1px solid transparent;background:none;padding:0;justify-content:center;gap:7px;border-radius:7px}
+button:hover,a:hover{color:white;background:#202936}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue)}
+.outline{padding:8px 12px;border-color:#303949;font-size:13px;color:#cfdaea;background:#161d27}
+.icon{width:17px;height:17px;vertical-align:middle;flex-shrink:0}
+h2,h3,p{margin:0}
+h2{font-size:19px;font-weight:600;letter-spacing:-.4px}
+h2 .icon{color:var(--up);width:21px;height:21px}
+.section,.split{justify-content:space-between}
+.section{margin:24px 0 14px}
+.tabs{display:flex;gap:3px;border-radius:9px;padding:3px;background:#121721;border:1px solid var(--edge)}
+.tabs button{padding:5px 15px;font-size:13px;color:#a7b5c8;font-weight:600}
+.tabs .on{background:#223c3c;color:#64e6c7;box-shadow:inset 0 0 0 1px #2c5552}
+.panel,.metric,dialog{background:var(--panel);border:1px solid var(--edge);border-radius:13px}
+.upper{display:grid;grid-template-columns:minmax(0,1fr) 345px;overflow:hidden}
+.chart{padding:16px 18px 8px;min-width:0}
+.eyebrow,.mini{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;font-weight:600;color:var(--soft)}
+.mini{letter-spacing:.7px;font-size:10.5px}
+.small,footer{font-size:12px;color:var(--soft)}
+.chart .split{height:23px}
+.chart button{color:#abb5c5;font-size:12px;padding:3px 6px}
+.chart button.on{color:var(--gold)}
+#plot{position:relative;height:clamp(275px,33vh,395px);margin-top:7px;touch-action:pan-y}
+#plot svg{width:100%;height:100%;display:block}
+#tip{position:absolute;top:7px;background:#0e141ef5;border:1px solid #394254;border-radius:7px;padding:10px 13px;pointer-events:none;font:12px/1.65 var(--mono);z-index:2}
+#side{border-left:1px solid var(--edge);padding:20px 22px;background:linear-gradient(135deg,#171e29,#121720 75%)}
+.tag{padding:4px 8px;font-size:11.5px;background:color-mix(in srgb,currentColor 10%,transparent);border-radius:5px;font-weight:600;white-space:nowrap}
+.up{color:var(--up)}.down{color:var(--down)}.gold{color:var(--gold)}.violet{color:var(--violet)}.blue{color:var(--blue)}
+#side h3{font-size:22px;line-height:1.25;letter-spacing:-.55px;margin:13px 0 6px}
+#side p{font-size:13.5px;color:#c2cddd;line-height:1.5;margin:12px 0 16px}
+#side .caption{border-top:1px solid var(--edge);padding:14px 0 7px}
+#events{max-height:95px;overflow:auto;scrollbar-width:thin}
+.event{width:100%;justify-content:flex-start;gap:8px;padding:6px 4px;text-align:left;font-size:12px;color:#cdd6e4}
+.event span:last-child{margin-left:auto;font-size:11px;color:var(--soft)}
+.event.selected{background:#232d3b;color:white}
+.event i{font:12px var(--mono)}
+#summary{font-size:13px;color:#becada}
+.grid{display:grid;grid-template-columns:1.12fr repeat(4,1fr);gap:12px}
+.metric{padding:17px 17px 16px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;text-align:left;min-width:0;transition:border-color .15s}
+.metric:hover{background:#161d28;border-color:#425169}
+.metric .title{font-weight:600;font-size:14px;letter-spacing:-.2px;white-space:nowrap}
+.title .icon{color:#8291a7;width:15px}
+.value{font-size:23px;line-height:1.25;letter-spacing:-.55px;font-weight:600;margin:14px 0 4px}
+.value small{font-size:12px;font-weight:500;letter-spacing:0;color:#adbcd0}
+.metric .small{min-height:18px}
+.spark{height:68px;width:100%;display:block;margin:11px auto}
+.interpret{border-top:1px solid var(--edge);padding-top:11px;font-size:12.5px;color:#d7e0ed;line-height:1.45}
+footer{padding:18px 0 22px;display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center}
+footer a{margin-left:auto;text-decoration:none}
+dialog{max-width:min(545px,93vw);max-height:85vh;color:inherit;padding:24px;line-height:1.55;box-shadow:0 30px 100px #0009}
+dialog::backdrop{background:#030509aa;backdrop-filter:blur(4px)}
+dialog p{color:#bdc9da;margin:13px 0}
+dialog h3{font-size:15px;margin-top:17px}
+dialog .split{position:sticky;top:-24px;padding:15px 0;background:var(--panel);margin-top:-15px}
+dialog button{width:29px;height:29px;background:#252e3e}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
+td{border-bottom:1px solid var(--edge);padding:7px 2px}
+td:last-child{text-align:right;font-family:var(--mono)}
+#message{padding:75px 20px;text-align:center;color:var(--soft)}
+[hidden]{display:none!important}
+@media(max-width:1130px){.grid{grid-template-columns:repeat(3,1fr)}.upper{grid-template-columns:minmax(0,1fr) 310px}#side{padding:17px}.status{font-size:11px}header>div{gap:13px}#quote{padding-left:13px}}
+@media(max-width:860px){.upper{display:block}#side{border:0;border-top:1px solid var(--edge)}.section{flex-wrap:wrap}.grid{grid-template-columns:repeat(2,1fr)}header>div{height:auto;padding:13px 0;flex-wrap:wrap;gap:9px 13px}.status{margin-left:0}.pair,#quote{font-size:18px}#refresh{margin-left:auto}#summary{width:100%}.chart{padding:12px}.controls{flex-wrap:wrap}.coin{width:27px;height:27px;font-size:21px}}
+@media(max-width:610px){main,header>div{width:92%}.status{flex:1 0 64%}.section{margin:19px 0 10px}.controls{width:100%;justify-content:space-between;gap:4px}.tabs button{padding:5px 11px}.outline{padding:7px 9px;font-size:12px}.title .icon{width:13px}.metric{padding:13px}.grid{gap:9px}.metric:first-child{grid-column:1/-1}.metric .title{font-size:13px}.value{font-size:20px}.chart .eyebrow{font-size:10px;letter-spacing:.5px}.chart button{font-size:11px}.chart .small{font-size:10px}#plot{height:247px}.spark{height:54px}.interpret{font-size:12px}footer a{margin-left:0}#side h3{font-size:20px}#change{font-size:11px}.pair{gap:6px}.pair,#quote{font-size:16px}#quote{padding-left:8px}header>div{gap:8px}.section h2{font-size:18px}#side p{margin:10px 0}.metric .split{gap:3px}}
+@media(max-width:374px){.grid{grid-template-columns:1fr}.tabs button{padding:4px 8px}#change{font-size:10px}.status{flex-basis:60%}}
+@media(max-width:870px){.section:first-child{align-items:flex-start}.controls{flex-wrap:wrap;justify-content:space-between}.tabs{flex:1}.tabs button{flex:1;padding:6px 10px}}
+@media(max-width:720px){.controls{width:100%}.section:first-child{position:relative;padding-top:4px}.controls #rules{position:absolute;right:0;top:0}.tabs{margin-top:5px}.tabs button{padding:7px 1px;font-size:12.5px}.status{font-size:10.8px}}
+@media(min-width:1140px){.metric .title{white-space:normal}}
+.metric .small{overflow-wrap:anywhere}
+#spotGroup{display:flex;align-items:center;gap:10px}
+#spotTime{font:11px/1.35 var(--mono);color:var(--soft);white-space:nowrap}
+#spotTime b{font-family:Arial,sans-serif;display:block;font-weight:600;color:var(--up)}
+#spotTime b.off{color:var(--gold)}
+#closedBar{display:flex;align-items:center;gap:9px;color:var(--soft);font-size:12px;margin:6px 0 0}
+#closePrice{font-weight:600;color:var(--fg)}
+@media(max-width:860px){#spotGroup{margin-left:auto}.status{flex:1 0 65%}}
+@media(max-width:610px){#spotGroup{gap:7px}#spotTime{font-size:10px}#quote{border:0;padding:0;font-size:17px}.status{flex-basis:60%}}
+@media(max-width:359px){#spotTime{font-size:9px}.pair,#quote{font-size:14px}.coin{width:22px;height:22px;font-size:17px}}
+.inset{border:0;border-top:1px solid #030609;border-bottom:1px solid #303948;margin:27px 2.5% 0;box-shadow:0 1px 3px #05080b}
+#bands,.heatGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#bands{margin:0 0 12px}
+.band{display:block;text-align:left;padding:15px 18px;position:relative;overflow:hidden}
+.band:before{content:'';position:absolute;left:0;top:15%;height:70%;width:3px;background:var(--accent);border-radius:3px}
+.band .title,.heatCard h3{font-weight:600;font-size:14px;letter-spacing:-.1px}
+.band .title{color:var(--accent)}
+.band .title .icon{margin-left:5px}
+.band .bandRange{font-size:clamp(18px,1.6vw,24px);letter-spacing:-.5px;font-weight:600;line-height:1.25;display:block;margin:8px 0 7px}
+.band .small{display:block}
+.band .tag{color:var(--accent)}
+.heatHead{margin:24px 0 12px;flex-wrap:wrap}
+.heatHead h3{font-size:17px;letter-spacing:-.3px}
+.heatHead h3 span{color:var(--soft);font-weight:400;font-size:13px;letter-spacing:0;margin-left:7px}
+.heatHead a{font-size:12px;color:var(--blue);text-decoration:none}
+.heatGrid{grid-template-columns:1.14fr 1fr 1fr}
+.heatCard{padding:17px 18px;display:flex;flex-direction:column;gap:14px;justify-content:space-between;min-width:0}
+.heatCard h3{display:flex;align-items:center;gap:7px}
+.heatCard .split{align-items:center}
+.heatCard .split>div:last-child{text-align:right}
+.heatNumber{font-size:19px;font-weight:600;letter-spacing:-.45px;line-height:1.45}
+.heatCard .magnet{font-size:26px;font-weight:600;letter-spacing:-.6px}
+.shortLine{border-top:1px solid var(--edge);padding-top:11px}
+.gauge{background:var(--down);height:7px;border-radius:4px;overflow:hidden}
+.gauge div{background:var(--up);height:100%;border-right:2px solid var(--panel)}
+#heatStatus{margin:10px 0 0;display:flex;flex-wrap:wrap;gap:5px 14px;align-items:center}
+#heatStatus button{color:#cbd6e6;font-size:12px}
+#heatStatus .icon{width:14px}
+.heatWait{padding:20px;color:var(--soft);text-align:center}
+#heatTabs{flex:0 0 auto}
+#heatTabs button{padding:5px 15px;flex:0 0 auto}
+@media(max-width:1020px){.heatGrid{grid-template-columns:1fr 1fr}.heatCard:first-child{grid-column:1/-1}.heatCard{gap:12px}.band{padding:14px}.band .split{gap:6px}}
+@media(max-width:720px){#bands,.heatGrid{grid-template-columns:1fr;gap:9px}.band .bandRange{font-size:21px}.heatHead{gap:10px}.heatHead .controls{justify-content:space-between}.heatHead h3 span{margin-left:4px}.heatCard{padding:15px}.heatHead a{font-size:12px}.band .title{font-size:13px}#heatTabs button{padding:5px 11px}.band .tag{font-size:11px}.inset{margin-top:21px}}
+</style></head>
+<body><header><div><div class="pair"><span class="coin">₿</span>BTC/USDT</div><div id="spotGroup"><div id="quote">—</div><div id="spotTime"><b>Binance spot</b>Checking…</div></div><span class="status" id="status" role="status">Checking Binance…</span><button class="outline" id="refresh"><i data-i="refresh"></i>Refresh</button></div></header>
+<main>
+<div class="section"><h2><i data-i="scan"></i>Pattern scan</h2><div class="controls"><button id="rules" class="outline"><i data-i="list"></i>11 patterns</button><div class="tabs" id="tabs"></div></div></div>
+<div id="message" class="panel">Loading closed BTC/USDT candles…</div>
+<div id="content" hidden>
+<div class="panel upper">
+<div class="chart"><div class="split"><div class="row"><span class="eyebrow" id="chartTitle"></span><span class="small">Spot · UTC</span></div><button id="overlay" class="on" aria-pressed="true"><i data-i="wave"></i>Anchored VWAP</button></div>
+<div id="closedBar"><span id="closeLabel"></span><span id="closePrice"></span><span id="change"></span></div><div id="plot"></div></div>
+<div id="side"></div></div>
+<hr class="inset"><div class="section"><h2><i data-i="pulse"></i>Market pressure</h2><div id="summary"></div></div>
+<div id="bands"><button id="band0" class="panel band" style="--accent:var(--down)"></button><button id="band1" class="panel band" style="--accent:var(--up)"></button></div>
+<div class="grid" id="metrics"></div>
+</div>
+<section id="liquidations">
+ <div class="split heatHead">
+  <h3>BTC liquidations <span>Hyperliquid · All Markets</span></h3>
+  <div class="controls">
+   <a href="https://coinmarketcap.com/charts/liquidation-heatmap/?type=exact&amp;coin=bitcoin" target="_blank" rel="noopener noreferrer">CoinMarketCap <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:middle"><path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a>
+   <div class="tabs" id="heatTabs" role="group" aria-label="Liquidation heatmap range"><button data-range="24h">24h</button><button data-range="1W">1W</button><button data-range="1M">1M</button></div>
+  </div>
+ </div>
+ <div id="heatCards" aria-live="polite"></div>
+ <div class="small" id="heatStatus"></div>
+</section>
+<footer><span id="source">Binance spot &amp; perpetuals</span><button id="method">How it works <i data-i="info"></i></button></footer></main>
+<dialog id="modal"><div class="split"><h2 id="modalTitle"></h2><button id="close" aria-label="Close"><i data-i="close"></i></button></div><div id="detail"></div></dialog>
+<script>
+const $=s=>document.getElementById(s),icons={
+scan:'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M6 14l4-5 4 6 4-5',
+pulse:'M2 12h5l3-9 4 18 3-9h5',
+refresh:'M20 11a8 8 0 1 0-2 7M20 4v7h-7',
+info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.5',
+list:'M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12',
+wave:'M2 17l6-6 4 3 9-9',
+close:'M6 6l12 12M18 6L6 18',download:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4'}
+const icon=k=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>'
+document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=icon(e.dataset.i))
+let tf='1h',d,sel=0,showAv=true,token=0,info=[]
+const periods={'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000,'2w':1209600000,'1M':null},tail=a=>a.at(-1)
+const fmt=(n,p=2)=>n.toLocaleString('en-US',{minimumFractionDigits:p,maximumFractionDigits:p}),signed=(n,p=2)=>(n>0?'+':'')+fmt(n,p),cls=n=>n>0?'up':n<0?'down':'',color=n=>n>0?'#38d6ae':n<0?'#ff7185':'#94a3b8'
+const staticSite=true
+const longView=()=>['1w','2w','1M'].includes(tf)
+const labelTF=t=>['1w','2w'].includes(t)?t.toUpperCase():t
+const monthLabel=t=>new Date(t).toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'})
+const date=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:longView()?'numeric':undefined,timeZone:'UTC'}),time=t=>new Date(t).toISOString().slice(11,16),stamp=t=>date(t)+' · '+time(t)
+function dialog(title,text){$('modalTitle').textContent=title;$('detail').innerHTML=text;$('modal').showModal();$('modal').scrollTop=0}
+$('close').onclick=()=>$('modal').close()
+$('modal').onclick=e=>{if(e.target===$('modal')&& !e.target.querySelector(':hover'))$('modal').close()}
+function table(rows){return '<table>'+rows.map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')+'</table>'}
+function later(m){
+ const prices=m.points.map(a=>a[1]),after=d.bars.slice(m.bar+1)
+ if(!after.length)return ''
+ const crossed=after.some(b=>m.up?b[4]<Math.min(...prices):b[4]>Math.max(...prices))
+ return crossed?'<br><span class="gold">Later close '+(m.up?'below the pattern low.':'above the pattern high.')+'</span>':''
+}
+function events(){
+ const m=d.matches[sel],age=m=>83-m.bar,when=m=>stamp(d.bars[m.bar+1]?.[0]??d.end),ageText=m=>age(m)?age(m)+' bar'+(age(m)>1?'s':'')+' ago':'Latest close'
+ $('side').innerHTML=m?'<div class="split"><div class="eyebrow">'+(sel?'Earlier':'Latest')+' candidate</div><span class="tag '+(m.up?'up':'down')+'">'+(m.up?'Bullish':'Bearish')+' · #'+m.id+'</span></div><h3>'+m.name+'</h3><div class="small">'+when(m)+' UTC · '+ageText(m)+'</div><p>'+m.why+later(m)+'</p><div class="split caption"><div class="mini">Recent matches</div><span class="small">'+d.matches.length+' found</span></div><div id="events">'+d.matches.map((a,i)=>'<button class="event '+(sel===i?'selected':'')+'" data-s="'+i+'"><i class="'+(a.up?'up':'down')+'">#'+a.id+'</i>'+a.name+'<span>'+ageText(a)+'</span></button>').join('')+'</div>':'<div class="eyebrow">11 patterns checked</div><h3>No recent match</h3><p>No candidate met the provisional rules in the last 52 closed bars. Try a different timeframe to check a wider or shorter window.</p>'
+ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sel=+b.dataset.s;events();chart()})
+ if($('events'))$('events').scrollTop=Math.max(0,sel-1)*30
+}
+function chart(){
+ if(!d||$('content').hidden)return
+ const el=$('plot'),W=el.clientWidth,H=el.clientHeight,w=W-61,h=H-69,dx=w/84,b=d.bars,last=tail(b),low=Math.min(...b.map(a=>a[3])),high=Math.max(...b.map(a=>a[2])),m=d.matches[sel],x=i=>(i+.5)*dx,y=v=>23+(high-v)/(high-low||1)*(h-33),vmax=Math.max(...b.map(a=>a[5]))
+ let s='<svg role="img" aria-label="84 closed spot candles with volume and highlighted pattern pivots" viewBox="0 0 '+W+' '+H+'">'
+ function line(a,b,c,d,stroke,width=1,dash=''){return '<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+stroke+'" stroke-width="'+width+'" stroke-dasharray="'+dash+'"/>'}
+ function label(x,y,v,fill='#8998ad',anchor='middle'){return '<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="'+fill+'" font-size="10.5" font-family="var(--mono)">'+v+'</text>'}
+ for(let i=0;i<=4;i++){
+   const price=low+(high-low)*i/4,py=y(price)
+   s+=line(0,py,w,py,'#222b37')
+   if(Math.abs(py-y(last[4]))>16)s+=label(W-4,py+4,fmt(price,0),'#8998ad','end')
+ }
+ for(let i=4;i<83;i+=W<620?24:W<780&&tf==='1h'?18:12){
+   s+=line(x(i),9,x(i),H-27,'#202733',1,'3 4')+label(Math.max(x(i),tf==='1h'&&W>620?42:longView()?28:23),H-7,longView()?monthLabel(b[i][0]):tf==='1h'&&W>620?date(b[i][0])+' '+time(b[i][0]):(tf==='1h'||tf==='4h')&&W<=620?date(b[i][0]):periods[tf]>=14400000?date(b[i][0]):time(b[i][0]))
+ }
+ bandPair.forEach((v,i)=>{
+   if(!v||v.high<low||v.low>high)return
+   const top=y(Math.min(v.high,high)),bottom=y(Math.max(v.low,low)),ink=i===0?'#ff7185':'#38d6ae'
+   s+='<rect x="0" y="'+top+'" width="'+w+'" height="'+Math.max(1,bottom-top)+'" fill="'+ink+'" opacity=".10"/>'+line(0,(top+bottom)/2,w,(top+bottom)/2,ink+'98',1,'5 4')
+ })
+ const col=m?.up?'#38d6ae':'#ff7185'
+ if(m){
+   let a=x(m.points[0][0])-dx,c=x(m.bar)+dx*.5
+   s+='<rect x="'+a+'" y="5" width="'+(c-a)+'" height="'+(h-1)+'" fill="'+col+'" opacity=".065"/>'
+   s+=line(a,5,a,h+4,col+'68',1,'3 4')+line(c,5,c,h+4,col+'68',1,'3 4')
+ }
+ b.forEach(([t,o,hi,lo,c,v],i)=>{
+    const k=color(c-o),bw=Math.max(1.5,dx*.68),x0=x(i)-bw/2,vol=35*v/vmax
+    s+=line(x(i),y(hi),x(i),y(lo),k,1.1)+'<rect fill="'+k+'" x="'+x0+'" y="'+y(Math.max(o,c))+'" width="'+bw+'" height="'+Math.max(1.35,Math.abs(y(o)-y(c)))+'"/><rect fill="'+k+'" opacity=".36" x="'+x0+'" y="'+(H-27-vol)+'" width="'+bw+'" height="'+vol+'"/>'
+ })
+ if(showAv)s+='<polyline points="'+d.av.map((p,i)=>x(84-d.av.length+i)+','+y(p)).join(' ')+'" stroke="#fbc475" stroke-width="1.9" fill="none"/><circle cx="'+x(84-d.av.length)+'" cy="'+y(d.av[0])+'" fill="#fbc475" r="3"/>'
+ if(m){
+   s+='<polyline points="'+m.points.map(([i,p])=>x(i)+','+y(p)).join(' ')+'" stroke="'+col+'" stroke-dasharray="4 3" stroke-width="1.8" fill="none"/>'
+   m.points.forEach(([i,p])=>{s+='<circle cx="'+x(i)+'" cy="'+y(p)+'" r="7.6" fill="'+col+'" opacity=".21"/><circle cx="'+x(i)+'" cy="'+y(p)+'" r="4.4" stroke="'+col+'" stroke-width="2.3" fill="#10161e"/>'})
+   let xx=Math.max(15,x(m.points[0][0])),yy=y(m.points[0][1])+(m.up?17:-15)
+   s+='<rect x="'+(xx-15)+'" y="'+(yy-8)+'" width="30" height="16" rx="4" fill="'+col+'"/>'+label(xx,yy+3.5,'#'+m.id,'#10161e')
+ }
+ let py=y(last[4]),k=color(last[4]-last[1])
+ s+=line(0,py,w,py,k+'aa',1,'3 4')+'<rect x="'+w+'" y="'+(py-10)+'" width="60" height="20" rx="4" fill="'+k+'"/>'+label(w+30,py+4,fmt(last[4],0),'#09151b')
+ el.innerHTML=s+'<line id="cross" y1="0" y2="'+(H-25)+'" stroke="#a1adc8" visibility="hidden" stroke-dasharray="3 3"/></svg><div hidden id="tip"></div>'
+ el.onpointermove=el.onpointerdown=e=>{
+    const i=Math.max(0,Math.min(83,Math.floor((e.clientX-el.getBoundingClientRect().left)/dx))),[t,o,hi,lo,c,v]=b[i],tip=$('tip'),cross=$('cross')
+    cross.setAttribute('x1',x(i));cross.setAttribute('x2',x(i));cross.setAttribute('visibility','visible')
+    tip.hidden=false;tip.style.left=(x(i)>w*.52?3:Math.max(3,W-168))+'px'
+    tip.innerHTML=stamp(t)+' UTC<br>Open &nbsp;'+fmt(o)+'<br>High &nbsp;'+fmt(hi)+'<br>Low &nbsp;&nbsp;'+fmt(lo)+'<br>Close '+fmt(c)+'<br>'+fmt(v,1)+' BTC'
+ }
+ el.onpointerleave=()=>{$('tip').hidden=true;$('cross').setAttribute('visibility','hidden')}
+}
+$('overlay').onclick=()=>{showAv=!showAv;$('overlay').classList.toggle('on',showAv);$('overlay').setAttribute('aria-pressed',showAv);chart()}
+new ResizeObserver(chart).observe($('plot'))
+function spark(series,colors,zero=false){
+ const all=series.flat(),lo=Math.min(...all,zero?0:Infinity),hi=Math.max(...all,zero?0:-Infinity),y=v=>60-54*(v-lo)/(hi-lo||1)
+ let content=''
+ if(zero)content+='<path d="M1 '+y(0)+'H219" stroke="#485466" stroke-dasharray="3 4"/>'
+ series.forEach((a,i)=>{
+ let pts=a.map((n,j)=>(a.length===1?216:3+j*213/(a.length-1))+','+y(n)).join(' ')
+ if(series.length===1)content+='<defs><linearGradient x1="0" y1="0" x2="0" y2="1" id="g'+info.length+'"><stop offset="0" stop-color="'+colors[i]+'" stop-opacity=".24"/><stop offset="1" stop-color="'+colors[i]+'" stop-opacity="0"/></linearGradient></defs><polygon points="3,67 '+pts+' 216,67" fill="url(#g'+info.length+')"/>'
+ content+='<polyline points="'+pts+'" fill="none" stroke="'+colors[i]+'" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="216" cy="'+y(tail(a))+'" fill="'+colors[i]+'" r="3.2"/>'
+ })
+ return svg(content)
+}
+const svg=s=>'<svg class="spark" viewBox="0 0 220 68" preserveAspectRatio="none" aria-hidden="true">'+s+'</svg>'
+function metrics(){
+ info=[]
+ const b=d.bars,c=tail(b)[4],move=c/b[60][1]-1,p=d.profile,a=tail(d.av),delta=100*(c/a-1),s=tail(d.spot),v=d.perp&&tail(d.perp),o=d.oi,f=d.fund
+ const span=({'15m':'6 hours','1h':'24 hours','4h':'4 days','1d':'24 days','1w':'24 weeks','2w':'48 weeks','1M':'24 months'})[tf],verb=s>0?'buying':s<0?'selling':'balanced flow',spot=move*s>0?'Spot '+verb+' supports the move':move*s<0?'Spot flow opposes the move':'No clear spot direction'
+ $('summary').innerHTML='<span class="'+cls(move)+'">'+signed(move*100)+'%</span> over '+span+' · '+spot
+ let html=''
+ function card(name,value,sub,graph,desc,detail){
+ html+='<button class="metric" data-m="'+info.length+'"><span class="split title">'+name+icon('info')+'</span><span class="value">'+value+'</span><span class="small">'+sub+'</span>'+graph+'<span class="interpret">'+desc+'</span></button>'
+ info.push([name,detail])
+ }
+ const na=(name,reason)=>card(name,'Unavailable','Missing or delayed feed','<span class="spark"></span>','No reading for this period.',reason)
+ const side=n=>n>0?'buyers':n<0?'sellers':'neither side'
+ const cap=(s,k)=>'<span class="'+k+'">'+s+'</span>'
+ const lead='<p>For the latest 24 completed '+tf+' candles ending '+stamp(d.end)+' UTC.</p>'
+ card('Spot vs. perp CVD',cap(signed(s,1),cls(s))+' <small>BTC spot</small>',cap('● Spot','up')+' &nbsp; '+cap('● Perp '+(v==null?'unavailable':signed(v,1)),'violet'),
+ spark(d.perp?[d.spot,d.perp]:[d.spot],['#38d6ae','#b59bff'],true),
+ v==null?'Perpetual flow unavailable.':s*v<0?'Spot and perpetuals disagree.':s*v>0?'Both markets favor '+side(s)+'.':'One market has flat flow.',
+ lead+table([['Spot CVD',signed(s,2)+' BTC'],['Perpetual CVD',v==null?'Unavailable':signed(v,2)+' BTC']])+'<p>Cumulative volume delta (CVD) adds buyer-initiated volume and subtracts seller-initiated volume. Both lines begin at zero and use BTC on the same scale. Spot is green and perpetuals are purple.</p><p>'+spot+'. This compares the direction of the spot price change with the sign of spot CVD. It does not establish trader intent.</p>')
+ if(o){
+ let change=100*(tail(o)/o[0]-1)
+ card('Open interest',cap(signed(change)+'%',cls(change)),fmt(tail(o),1)+' BTC open',spark([o],['#79b4ff']),
+ change===0?'Open interest was flat.':(change>0?'Positions expanded':'Positions contracted')+(move>0?' as price rose.':move<0?' as price fell.':' with flat price.'),
+ lead+table([['Starting open interest',fmt(o[0],1)+' BTC'],['Ending open interest',fmt(tail(o),1)+' BTC'],['Change',signed(change)+'%']])+'<p>Longer intervals use Binance’s historical daily metrics at the exact candle boundaries. Open interest measures outstanding BTCUSDT perpetual positions. Rising open interest shows new exposure. Every contract has both a long and a short, so this measure alone cannot identify the aggressive side or leverage level.</p>')
+ }else na('Open interest','A complete series of Binance open interest observations was unavailable.')
+ if(f){
+ const [t,rate]=tail(f),r=f.map(a=>a[1]),mx=Math.max(...r.map(Math.abs))||1
+ card('Funding rate',cap(signed(rate,4)+'%','violet'),'Settled · '+stamp(t),svg('<path d="M0 34H220" stroke="#424b5b"/>'+r.map((z,i)=>'<rect x="'+(i*220/r.length+1)+'" width="'+(220/r.length-3)+'" y="'+(34-Math.max(z,0)/mx*31)+'" height="'+Math.abs(z)/mx*31+'" rx="1" fill="'+(z<0?'#ff7185':'#b59bff')+'"/>').join('')),
+ rate===0?'No funding transfer.':rate>0?'Longs paid shorts.':'Shorts paid longs.',
+ '<p>Last settled funding at the selected candle close. Bars show up to 20 settlements, independent of the chart interval.</p>'+table([['Settled at',stamp(t)+' UTC'],['Funding',signed(rate,5)+'%'],['Recent minimum',signed(Math.min(...r),5)+'%'],['Recent maximum',signed(Math.max(...r),5)+'%']])+'<p>Positive funding means longs pay shorts. Persistent extreme rates can indicate crowded positioning. A single rate does not establish crowding.</p>')
+ }else na('Funding rate','No settlement was available within eight hours of the latest closed candle.')
+ if(p){
+ const level=i=>p.low+p.step*i,poc=level(p.poc+.5),low=level(p.left),high=level(p.right+1)
+ let plot=p.bins.map((z,i)=>'<rect x="1" y="'+(31-i)*2.1+'" width="'+(216*z/Math.max(...p.bins))+'" height="1.72" fill="'+(i===p.poc?'#fbc475':i>=p.left&&i<=p.right?'#75adf7':'#405271')+'"/>').join('')
+ let cy=67-(c-p.low)/p.step*2.1
+ card('Volume profile',fmt(poc,0)+' <small>POC</small>','Estimated · 70% value area',svg(plot+'<path d="M0 '+cy+'H220" stroke="#f5fafe" stroke-dasharray="3 3"/>'),
+ 'Price '+(c>high?'above':c<low?'below':'inside')+' the value area.',
+ lead+table([['Value area high',fmt(high)],['Point of control',fmt(poc)],['Value area low',fmt(low)],['Close',fmt(c)]])+'<p>The profile assigns each smaller '+d.fine+' spot candle’s volume to its VWAP in one of 32 equal price bins. The gold row is the busiest bin (POC). Blue rows expand toward the larger adjacent bin until they contain at least 70% including the POC. The dotted line is the close.</p><p>This is an estimate. Exact volume at each price requires individual trades.</p>')
+ }else na('Volume profile','The finer spot candles required for an estimate were incomplete.')
+ const from=b[84-d.av.length][0]
+ card('Anchored VWAP',cap(fmt(a,2),'gold'),'From '+date(from)+' '+time(from)+' '+d.anchor,spark([d.av],['#fbc475']),
+ 'Price '+fmt(Math.abs(delta))+'% '+(delta>=0?'above':'below')+' VWAP.',
+ lead+table([['Anchor '+d.anchor,stamp(from)+' UTC'],['Anchored VWAP',fmt(a)],['Close vs. VWAP',signed(delta)+'%']])+'<p>For an up or flat window the anchor is the lowest low. For a down window it is the highest high. The calculation divides total spot quote volume by total BTC volume from that candle through the latest close.</p><p>This rolling, retrospective anchor may change on the next close. The gold overlay on the chart shows the same series.</p>')
+ $('metrics').innerHTML=html
+ document.querySelectorAll('[data-m]').forEach(btn=>btn.onclick=()=>dialog(...info[+btn.dataset.m]))
+}
+$('rules').onclick=()=>dialog('11 pattern rules','<p>These are provisional price and momentum rules. The original brief names the patterns but omits the full playbook. Candidates describe past price action and can overlap.</p><p>Each pivot must beat the prior two extremes and hold for the next two bars. The scan compares successive same-side pivots 4–30 bars apart. ATR is the mean true range of 14 candles at the last pivot.</p>'+[
+['#1 / #2 · Double bottom / top with sweep','Price crosses the first pivot by at most 0.85 ATR, closes back inside within three candles including the sweep and remains inside at confirmation.'],
+['#3 / #4 · Double bottom / top without sweep','The second test stays within 0.35 ATR on the near side of the first pivot and reverses by at least 0.45 ATR by confirmation. These are price-only tests. Footprint absorption is unavailable.'],
+['#5 / #6 · Rounded retest at low / high','After 8–30 bars the second pivot falls 0.10–0.95 ATR short of the first. The five surrounding extremes fit within 0.85 ATR and price turns by at least 0.45 ATR. Rules 1–6 require a separating move of at least 0.65 ATR.'],
+['#7 / #8 · Three drives to a low / high','Three pivots extend by 0.2–2.5 ATR each, spaced 4–20 bars apart with spacing ratios from 0.5 to 2. Price reverses by at least 0.5 ATR.'],
+['#9 · Mouse trap','Two highs within 0.35 ATR are swept after a rise of at least 1.6 ATR from the close three bars earlier. The second close after the sweep is below both highs.'],
+['#10 / #11 · Bullish / bearish divergence','Price sets a lower low or higher high while both Wilder RSI (14) and the Awesome Oscillator (5/34 median-price averages) move in the opposite direction.']
+].map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''))
+$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>All times are UTC. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. All indicators use closed candles. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Select an earlier match to inspect it. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
+let spotPrice=null,bandPair=[],heatWindow='24h',heatToken=0,heatData=null
+const bandKinds=['resistance','support']
+const bandName=i=>i===0?'Upper resistance':'Lower support'
+const bandText=v=>fmt(v.low)+' – '+fmt(v.high)
+function activeBands(i){
+ if(!d?.bands||!spotPrice||Date.now()>=d.nextEnd)return []
+ const valid=d.bands[bandKinds[i]].filter(v=>i===0?v.high>=spotPrice:v.low<=spotPrice)
+ return i===0?valid.sort((a,b)=>a.low-b.low):valid.sort((a,b)=>b.high-a.high)
+}
+function updateBands(){
+ if(!d||$('content').hidden)return
+ const prev=bandPair
+ bandPair=bandKinds.map((_,i)=>activeBands(i)[0])
+ bandPair.forEach((v,i)=>{
+  const el=$('band'+i)
+  const gap=v?Math.max(0,i===0?v.low-spotPrice:spotPrice-v.high):0
+  const badge=v?(gap===0?'Inside band':fmt(100*gap/spotPrice)+'% '+(i===0?'above':'below')+' spot'):'Unavailable'
+  const detail=v?labelTF(tf)+' · '+v.touches+' confirmed pivot'+(v.touches>1?'s':'')+' · Last '+stamp(v.last)+' UTC':!spotPrice?'Waiting for a current Binance spot trade.':Date.now()>=d.nextEnd?'Waiting for the latest candle.':'No unbroken pivot band on this side.'
+  el.innerHTML='<span class="split"><span class="title">'+bandName(i)+icon('info')+'</span><span class="tag">'+badge+'</span></span><span class="bandRange">'+(v?bandText(v)+' <small class="small" style="display:inline">USDT</small>':'—')+'</span><span class="small">'+detail+'</span>'
+ })
+ if(prev.some((b,i)=>b!==bandPair[i])||prev.length!==2)chart()
+}
+bandKinds.forEach((kind,i)=>{
+ $('band'+i).onclick=()=>{
+ const bands=activeBands(i)
+ dialog(bandName(i)+' · '+labelTF(tf),
+ '<p>Nearest candidate bands in USDT, measured from the current Binance spot trade. The distance on the card is to the nearest edge.</p>'+
+ (bands.length?table(bands.slice(0,4).map(v=>[bandText(v),v.touches+' pivot'+(v.touches===1?'':'s')])):'<p>No current band available.</p>')+
+ '<p>The scan uses up to 200 closed candles on the selected timeframe. A swing '+(i===0?'high':'low')+' must hold for two bars on each side. Nearby swings form a band centered between the highest and lowest pivots in the group. The half-width is 20% of the latest 14-bar average true range, capped at 2% of the center price.</p><p>Only pivots after the last close through the far edge count. A single pivot has no repeat test. The band can move when the timeframe, volatility or spot price changes. These are historical price areas, not guaranteed reversal levels.</p>')
+ }
+})
+const cash=n=>'$'+fmt(n)
+function amount(n){
+ const [scale,unit]=n>=1e9?[1e9,'B']:n>=1e6?[1e6,'M']:n>=1e3?[1e3,'K']:[1,'']
+ return '$'+fmt(Math.floor(n/scale*100)/100).replace(/\.?0+$/,'')+unit
+}
+function heatInfo(){
+ const a=heatData
+ if(!a)return
+ dialog('BTC liquidation levels',
+ '<p>CoinMarketCap’s Exact heatmap covers BTC across Hyperliquid markets. The figures measure potential exposure. Actual liquidations depend on whether prices reach those levels and positions remain open.</p>'+
+ table([['Heatmap range',heatWindow==='1M'?'30 days':heatWindow],['Latest bucket',stamp(a.at)+' UTC'],['Bucket interval',a.granularity],['Hyperliquid mark',cash(a.mark)],['CoinMarketCap BTC price',cash(a.price)],['Above price',cash(a.above)],['Below price',cash(a.below)]])+
+ '<p>The key levels use the distance percentages supplied by CoinMarketCap for the heatmap mark. The magnet distance uses its BTC price. These can differ from distances measured against the live Binance quote. Totals use the latest distribution for this range. They are not sums of historical snapshots.</p><p>Changing the heatmap range requests separate CoinMarketCap data. Some levels and totals may match across ranges. This control is independent of the candle interval.</p>')
+}
+function displayHeat(a){
+ const zone=a.magnet,short=a.key.shorts,long=a.key.longs,share=100*a.above/(a.above+a.below)
+ const keyRow=(k,above)=>'<div class="split '+(above?'':'shortLine')+'"><div><div class="small">'+fmt(k.distance,1)+'% '+(above?'above':'below')+' price</div><div class="heatNumber">'+cash(k.level)+'</div></div><div><div class="small">'+(above?'Shorts':'Longs')+'</div><div class="heatNumber '+(above?'up':'down')+'">'+amount(k.amount)+'</div></div></div>'
+ const col=zone.direction==='Above'?'up':'down'
+ $('heatCards').className='heatGrid'
+ $('heatCards').innerHTML='<article class="panel heatCard"><h3>Key liquidation levels</h3>'+keyRow(short,true)+keyRow(long,false)+'</article>'+
+ '<article class="panel heatCard"><h3>Largest magnet zone</h3><div class="split"><div><span class="tag '+col+'">'+zone.direction+' price</span><div class="magnet">'+cash(zone.level)+'</div></div><div><div class="small">'+(zone.side==='long'?'Longs':'Shorts')+'</div><div class="heatNumber '+col+'">'+amount(zone.amount)+'</div></div></div><div class="split shortLine"><span class="small">Distance from price</span><strong>'+fmt(zone.distance,1)+'%</strong></div></article>'+
+ '<article class="panel heatCard"><h3>Liquidations above vs below</h3><div class="split"><div><div class="small">Above price</div><div class="heatNumber up">'+amount(a.above)+'</div></div><div><div class="small">Below price</div><div class="heatNumber down">'+amount(a.below)+'</div></div></div><div class="gauge"><div style="width:'+share+'%"></div></div><div class="split"><strong class="up">'+Math.round(share)+'%</strong><span class="small">Share of total</span><strong class="down">'+(100-Math.round(share))+'%</strong></div></article>'
+ $('heatStatus').innerHTML='<span>Potential exposure · USD</span><span>'+a.granularity+' bucket · '+stamp(a.at)+' UTC</span><span>CMC mark '+cash(a.mark)+' · BTC reference '+cash(a.price)+'</span><button id="heatHelp">How to read this '+icon('info')+'</button>'
+ $('heatHelp').onclick=heatInfo
+}
+function heatMessage(msg){
+ heatData=null
+ $('heatCards').className='panel heatWait'
+ $('heatCards').textContent=msg
+ $('heatStatus').innerHTML=''
+}
+async function loadHeat(){
+ const n=++heatToken,range=heatWindow
+ document.querySelectorAll('[data-range]').forEach(btn=>{
+  const on=btn.dataset.range===range
+  btn.classList.toggle('on',on);btn.setAttribute('aria-pressed',on)
+ })
+ if(!heatData||heatData.window!==range)heatMessage('Loading '+range+' liquidation levels…')
+ try{
+   const res=await fetch(staticSite?'data/heat-'+range+'.json':'heatmap?range='+range,{cache:'no-store',signal:AbortSignal.timeout(16000)})
+   const a=await res.json()
+   if(n!==heatToken)return
+   if(!res.ok||a.error||a.window!==range||!Number.isFinite(a.expires)||Date.now()>=a.expires)throw Error()
+   heatData=a
+   displayHeat(a)
+ }catch(e){
+   if(n===heatToken)heatMessage('Current '+range+' liquidation data unavailable. Check the CoinMarketCap link or refresh.')
+ }
+}
+document.querySelectorAll('[data-range]').forEach(btn=>btn.onclick=()=>{heatWindow=btn.dataset.range;loadHeat()})
+loadHeat()
+setInterval(()=>{if(!document.hidden)loadHeat()},120000)
+
+function tabs(){
+ $('tabs').innerHTML=Object.keys(periods).map(k=>'<button aria-pressed="'+(k===tf)+'" class="'+(k===tf?'on':'')+'" data-t="'+k+'">'+labelTF(k)+'</button>').join('')
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(tf!==b.dataset.t){tf=b.dataset.t;sel=0;d=null;tabs();load()}})
+}
+// The static site loads derivatives from the viewer's browser only where available.
+// All samples must align with the saved candle boundaries, including paired weeks.
+async function fillFutures(snap){
+ const end=snap.end, tf=snap.tf, weekly=tf==='2w', series=snap.bars.slice(-24)
+ const edges=series.map(b=>b[0]).concat(end)
+ const period=weekly?'1w':tf, oiPeriod=['1w','2w','1M'].includes(tf)?'1d':tf
+ const valid=n=>typeof n==='number'&&Number.isFinite(n)
+ const number=v=>v===null||v===''||typeof v==='boolean'?NaN:Number(v)
+ const get=async(path)=>{
+   const r=await fetch('https://fapi.binance.com/'+path,{signal:AbortSignal.timeout(6000),credentials:'omit'})
+   if(!r.ok)throw Error('Unavailable')
+   const list=await r.json()
+   if(!Array.isArray(list)||!list.length)throw Error('No samples')
+   return list
+ }
+ async function perp(){
+   if(snap.perp)return
+   const rows=await get('fapi/v1/klines?symbol=BTCUSDT&interval='+period+'&limit=100&endTime='+(end-1))
+   const map=new Map(rows.map(r=>[r[0],r]))
+   const curve=[0]
+   for(let i=0;i<24;i++){
+     const start=edges[i], stop=edges[i+1], step=(stop-start)/(weekly?2:1)
+     let delta=0
+     for(let t=start;t<stop;t+=step){
+       const r=map.get(t)
+       if(!r||r[6]+1!==t+step)return
+       const vol=number(r[5]),buy=number(r[9])
+       if(!valid(vol)||!valid(buy)||vol<=0||buy<0||buy>vol)return
+       delta+=2*buy-vol
+     }
+     curve.push(tail(curve)+delta)
+   }
+   snap.perp=curve
+ }
+ async function oi(){
+   if(snap.oi)return
+   const rows=await get('futures/data/openInterestHist?symbol=BTCUSDT&period='+oiPeriod+'&limit='+(oiPeriod==='1d'?30:100))
+   const map=new Map(rows.filter(x=>x.symbol==='BTCUSDT').map(x=>[x.timestamp,number(x.sumOpenInterest)]))
+   const samples=edges.map(t=>map.get(t)??snap.archivedOI?.[t])
+   if(samples.every(x=>valid(x)&&x>0))snap.oi=samples
+ }
+ async function funding(){
+   if(snap.fund)return
+   const rows=await get('fapi/v1/fundingRate?symbol=BTCUSDT&limit=30&endTime='+(end+1000))
+   const rates=rows.filter(x=>x.symbol==='BTCUSDT'&&Number.isSafeInteger(x.fundingTime)&&x.fundingTime<=end+1000)
+       .map(x=>[x.fundingTime,number(x.fundingRate)*100]).sort((a,b)=>a[0]-b[0]).slice(-20)
+   if(rates.length&&rates.every(x=>valid(x[1]))&&end-tail(rates)[0]<=28800000)snap.fund=rates
+ }
+ await Promise.allSettled([perp(),oi(),funding()])
+}
+
+async function load(){
+ const n=++token
+ $('status').textContent='Checking Binance…';$('status').className='status'
+ $('refresh').disabled=true
+ if(!d){
+ $('message').hidden=false;$('message').textContent='Loading '+tf+' spot and perpetual data…';$('content').hidden=true;$('source').textContent='Binance spot & perpetuals'
+ }
+ try{
+ const response=await fetch(staticSite?'data/'+tf+'.json':'api?tf='+tf,{cache:'no-store',signal:AbortSignal.timeout(33000)})
+ const result=await response.json()
+ if(n!==token)return
+ if(!response.ok||result.error||result.tf!==tf)throw Error('No data')
+ if(staticSite){
+   await fillFutures(result)
+   if(n!==token)return
+ }
+ if(!d||d.end!==result.end)sel=0
+ d=result
+ $('message').hidden=true;$('content').hidden=false
+ const b=tail(d.bars),change=100*(b[4]/b[1]-1)
+ $('closeLabel').textContent='Last '+labelTF(tf)+' close';$('closePrice').textContent=fmt(b[4]);$('change').className=cls(change);$('change').textContent=signed(change)+'%'
+ const stale=Date.now()>=d.nextEnd
+ $('status').className=stale?'status':'status ok';$('status').textContent=(stale?'Stale · ':staticSite?'Snapshot · ':'Closed ')+stamp(d.end)+' UTC'
+ $('chartTitle').textContent=labelTF(tf)+' candles'
+ $('source').textContent='Binance spot & perpetuals · Checked '+stamp(d.checked)+' UTC'
+ events();updateBands();chart();metrics()
+ }catch(err){
+ if(n!==token)return
+ $('status').className='status';$('status').textContent='Feed unavailable'
+ if(d){$('status').textContent='Stale · '+stamp(d.end)+' UTC'}
+ else{$('message').hidden=false;$('content').hidden=true;$('message').textContent='Complete spot candles are unavailable. Try Refresh or another interval.'}
+ }finally{if(n===token)$('refresh').disabled=false}
+}
+let fetchingSpot=false,lastTradeTime=0
+function noSpot(){
+ lastTradeTime=0;spotPrice=null;updateBands()
+ $('quote').textContent='—'
+ $('spotTime').innerHTML='<b class="off">Binance spot</b>Unavailable'
+}
+async function refreshSpot(){
+ if(fetchingSpot||document.hidden)return
+ fetchingSpot=true
+ try{
+   const url=staticSite?'https://data-api.binance.vision/api/v3/trades?symbol=BTCUSDT&limit=1':'spot'
+   const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(4400)})
+   if(!response.ok)throw Error('No quote')
+   const data=await response.json(),trade=staticSite?data.at(-1):data
+   const price=Number(trade.price),ts=trade.time,age=Date.now()-ts
+   if(!Number.isFinite(price)||price<=0||!Number.isSafeInteger(ts)||age>15000||age< -5000)throw Error('Invalid trade')
+   lastTradeTime=ts;spotPrice=price;updateBands()
+   $('quote').textContent=fmt(price)
+   $('spotTime').innerHTML='<b>Binance spot</b>'+new Date(ts).toISOString().slice(11,19)+' UTC'
+ }catch(e){noSpot()}finally{fetchingSpot=false}
+}
+function expireSpot(){if(lastTradeTime&&Date.now()-lastTradeTime>15000)noSpot()}
+$('refresh').onclick=()=>{refreshSpot();load();loadHeat()};tabs();load();refreshSpot()
+setInterval(refreshSpot,5000)
+setInterval(expireSpot,1000)
+setInterval(()=>{if(!document.hidden&&!$('refresh').disabled)load()},60000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){expireSpot();refreshSpot();load();loadHeat()}})
+</script></body></html>
