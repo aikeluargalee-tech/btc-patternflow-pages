@@ -200,11 +200,11 @@ close:'M6 6l12 12M18 6L6 18',download:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4'}
 const icon=k=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>'
 document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=icon(e.dataset.i))
 let tf='1h',d,sel=-1,showAv=true,token=0,info=[]
-const periods={'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000,'2w':1209600000,'1M':null},tail=a=>a.at(-1)
+const periods={'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000,'1M':null},tail=a=>a.at(-1)
 const fmt=(n,p=2)=>n.toLocaleString('en-US',{minimumFractionDigits:p,maximumFractionDigits:p}),signed=(n,p=2)=>(n>0?'+':'')+fmt(n,p),cls=n=>n>0?'up':n<0?'down':'',color=n=>n>0?'#38d6ae':n<0?'#ff7185':'#94a3b8'
 const staticSite=true
-const longView=()=>['1w','2w','1M'].includes(tf)
-const labelTF=t=>['1w','2w'].includes(t)?t.toUpperCase():t
+const longView=()=>['1w','1M'].includes(tf)
+const labelTF=t=>t==='1w'?t.toUpperCase():t
 const monthLabel=t=>new Date(t).toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'})
 const date=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:longView()?'numeric':undefined,timeZone:'UTC'}),time=t=>new Date(t).toISOString().slice(11,16),stamp=t=>date(t)+' · '+time(t)
 const singapore=t=>t+8*3600000
@@ -238,7 +238,7 @@ function edge(t,interval,offset=0){
    const dt=new Date(t)
    return Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+offset,1)
  }
- const origin=['1w','2w'].includes(interval)?345600000:0,step=periods[interval]
+ const origin=interval==='1w'?345600000:0,step=periods[interval]
  return origin+(Math.floor((t-origin)/step)+offset)*step
 }
 function validWindow(s){
@@ -327,17 +327,14 @@ async function refreshSwings(s){
  const item={tf:t,end,requested:now,nextEnd:edge(end,t,1)}
  swingCache.set(t,item)
  try{
-   const interval=t==='2w'?'1w':t,count=t==='2w'?52:26
+   const interval=t,count=26
    const res=await fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval='+interval+'&limit='+count+'&endTime='+(end-1),{cache:'no-store',signal:AbortSignal.timeout(6000)})
    if(!res.ok)return
    const rows=await res.json()
    if(rows.length!==count||!rows.every((r,i)=>r[6]+1===edge(end,interval,i-count+1)))return
    const raw=rows.map(r=>r.slice(0,6).map(Number))
    if(!validWindow({tf:interval,end,nextEnd:edge(end,interval,1),bars:raw}))return
-   const bars=t==='2w'?raw.filter((_,i)=>i%2===0).map((a,i)=>{
-     const z=raw[2*i+1]
-     return [a[0],a[1],Math.max(a[2],z[2]),Math.min(a[3],z[3]),z[4],a[5]+z[5]]
-   }):raw
+   const bars=raw
    if(!validWindow({...item,bars}))return
    item.bars=bars
    if(d?.tf===t)updateStructure()
@@ -466,7 +463,7 @@ const svg=s=>'<svg class="spark" viewBox="0 0 220 68" preserveAspectRatio="none"
 function metrics(){
  info=[]
  const b=d.bars,c=tail(b)[4],move=c/b[60][1]-1,p=d.profile,a=tail(d.av),delta=100*(c/a-1),s=tail(d.spot),v=d.perp&&tail(d.perp),o=d.oi,f=d.fund
- const span=({'15m':'6 hours','1h':'24 hours','4h':'4 days','1d':'24 days','1w':'24 weeks','2w':'48 weeks','1M':'24 months'})[tf],verb=s>0?'buying':s<0?'selling':'balanced flow',spot=move*s>0?'Spot '+verb+' supports the move':move*s<0?'Spot flow opposes the move':'No clear spot direction'
+ const span=({'15m':'6 hours','1h':'24 hours','4h':'4 days','1d':'24 days','1w':'24 weeks','1M':'24 months'})[tf],verb=s>0?'buying':s<0?'selling':'balanced flow',spot=move*s>0?'Spot '+verb+' supports the move':move*s<0?'Spot flow opposes the move':'No clear spot direction'
  $('summary').innerHTML='<span class="'+cls(move)+'">'+signed(move*100)+'%</span> over '+span+' · '+spot
  let html=''
  function card(name,value,sub,graph,desc,rows,notes,pre=lead){
@@ -516,7 +513,7 @@ $('rules').onclick=()=>dialog('11 pattern rules','<p>These are provisional price
 ['#9 · Mouse trap','Two highs within 0.35 ATR are swept after a rise of at least 1.6 ATR from the close three bars earlier. The second close after the sweep is below both highs.'],
 ['#10 / #11 · Bullish / bearish divergence','Price sets a lower low or higher high while both Wilder RSI (14) and the Awesome Oscillator (5/34 median-price averages) move in the opposite direction.']
 ].map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''))
-$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot time is the latest completed candle’s close. Both the snapshot and the latest Binance trade show UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. Current structure uses 24 completed candles. A pivot needs two candles on either side. Consecutive highs or lows keep the more extreme pivot. A candle that is both resets the sequence because the order is unknown. Four alternating pivots with rising highs and lows indicate an uptrend, falling highs and lows a downtrend. Opposing directions indicate an expanding or contracting range. When the last close lies outside the latest swing pair, the heading reports that close. Live spot can cross a level before the next close. A current pattern must be recognized on the latest close, still within one ATR(14) of the final pivot and on the valid side of the outer pivot. These are provisional filters. Older matches are available in Pattern history. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Open Pattern history to inspect a past match. The chart overlay is historical. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
+$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot time is the latest completed candle’s close. Both the snapshot and the latest Binance trade show UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. Current structure uses 24 completed candles. A pivot needs two candles on either side. Consecutive highs or lows keep the more extreme pivot. A candle that is both resets the sequence because the order is unknown. Four alternating pivots with rising highs and lows indicate an uptrend, falling highs and lows a downtrend. Opposing directions indicate an expanding or contracting range. When the last close lies outside the latest swing pair, the heading reports that close. Live spot can cross a level before the next close. A current pattern must be recognized on the latest close, still within one ATR(14) of the final pivot and on the valid side of the outer pivot. These are provisional filters. Older matches are available in Pattern history. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Open Pattern history to inspect a past match. The chart overlay is historical. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
 let spotPrice=null,bandPair=[],heatWindow='24h',heatToken=0,heatData=null
 const bandKinds=['resistance','support']
 const bandName=i=>i===0?'Upper resistance':'Lower support'
@@ -547,7 +544,7 @@ bandKinds.forEach((kind,i)=>{
  $('band'+i).onclick=()=>{
  const bands=activeBands(i)
  dialog(bandName(i)+' · '+labelTF(tf),
- '<p>Nearest candidate bands in USDT, measured from the current Binance spot trade. The distance on the card is to the nearest edge.</p>'+
+ '<p>PatternFlow calculates these bands from Binance spot candles. Nearest candidate bands in USDT, measured from the current Binance spot trade. The distance on the card is to the nearest edge.</p>'+
  (bands.length?table(bands.slice(0,4).map(v=>[bandText(v),v.touches+' pivot'+(v.touches===1?'':'s')])):'<p>No current band available.</p>')+
  '<p>The scan uses up to 200 closed candles on the selected timeframe. A swing '+(i===0?'high':'low')+' must hold for two bars on each side. Nearby swings form a band centered between the highest and lowest pivots in the group. The half-width is 20% of the latest 14-bar average true range, capped at 2% of the center price.</p><p>Only pivots after the last close through the far edge count. A single pivot has no repeat test. The band can move when the timeframe, volatility or spot price changes. These are historical price areas, not guaranteed reversal levels.</p>')
  }
@@ -611,9 +608,9 @@ function tabs(){
 // The static site loads derivatives from the viewer's browser only where available.
 // All samples must align with the saved candle boundaries, including paired weeks.
 async function fillFutures(snap){
- const end=snap.end, tf=snap.tf, weekly=tf==='2w', series=snap.bars.slice(-24)
+ const end=snap.end, tf=snap.tf, series=snap.bars.slice(-24)
  const edges=series.map(b=>b[0]).concat(end)
- const period=weekly?'1w':tf, oiPeriod=['1w','2w','1M'].includes(tf)?'1d':tf
+ const period=tf, oiPeriod=['1w','1M'].includes(tf)?'1d':tf
  const valid=n=>typeof n==='number'&&Number.isFinite(n)
  const number=v=>v===null||v===''||typeof v==='boolean'?NaN:Number(v)
  const get=async(path)=>{
@@ -629,15 +626,11 @@ async function fillFutures(snap){
    const map=new Map(rows.map(r=>[r[0],r]))
    const curve=[0]
    for(let i=0;i<24;i++){
-     const start=edges[i], stop=edges[i+1], step=(stop-start)/(weekly?2:1)
-     let delta=0
-     for(let t=start;t<stop;t+=step){
-       const r=map.get(t)
-       if(!r||r[6]+1!==t+step)return
-       const vol=number(r[5]),buy=number(r[9])
-       if(!valid(vol)||!valid(buy)||vol<=0||buy<0||buy>vol)return
-       delta+=2*buy-vol
-     }
+     const r=map.get(edges[i])
+     if(!r||r[6]+1!==edges[i+1])return
+     const vol=number(r[5]),buy=number(r[9])
+     if(!valid(vol)||!valid(buy)||vol<=0||buy<0||buy>vol)return
+     const delta=2*buy-vol
      curve.push(tail(curve)+delta)
    }
    snap.perp=curve
