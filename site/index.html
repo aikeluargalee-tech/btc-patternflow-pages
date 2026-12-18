@@ -89,6 +89,11 @@ td:last-child{text-align:right;font-family:var(--mono)}
 #spotTime{font:11px/1.35 var(--mono);color:var(--soft);white-space:nowrap}
 #spotTime b{font-family:Arial,sans-serif;display:block;font-weight:600;color:var(--up)}
 #spotTime b.off{color:var(--gold)}
+#spotTime span+span:before{content:" · "}
+@media(max-width:1130px){
+ #spotTime span{display:block}
+ #spotTime span+span:before{content:none}
+}
 #closedBar{display:flex;align-items:center;gap:9px;color:var(--soft);font-size:12px;margin:6px 0 0}
 #closePrice{font-weight:600;color:var(--fg)}
 @media(max-width:860px){#spotGroup{margin-left:auto}.status{flex:1 0 65%}}
@@ -148,7 +153,7 @@ td:last-child{text-align:right;font-family:var(--mono)}
  #copy{flex:1.45}
 }
 </style></head>
-<body><header><div><div class="pair"><span class="coin">₿</span>BTC/USDT</div><div id="spotGroup"><div id="quote">—</div><div id="spotTime"><b>Binance spot</b>Checking…</div></div><span class="status" id="status" role="status">Checking Binance…</span><div class="actions">
+<body><header><div><div class="pair"><span class="coin">₿</span>BTC/USDT</div><div id="spotGroup"><div id="quote">—</div><div id="spotTime"><b>Binance spot</b>Checking…</div></div><span class="status" id="status" role="status" title="Snapshot time is the close of the latest completed candle.">Checking Binance…</span><div class="actions">
 <button class="outline" id="refresh"><i data-i="refresh"></i>Refresh</button>
 <button class="outline" id="copy" disabled title="Copy the selected chart, market pressure and liquidation range as text"><i data-i="copy"></i><span id="copyLabel" role="status">Copy Data Packet</span></button>
 </div></div></header>
@@ -199,6 +204,13 @@ const labelTF=t=>['1w','2w'].includes(t)?t.toUpperCase():t
 const monthLabel=t=>new Date(t).toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'})
 const date=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:longView()?'numeric':undefined,timeZone:'UTC'}),time=t=>new Date(t).toISOString().slice(11,16),stamp=t=>date(t)+' · '+time(t)
 const singapore=t=>t+8*3600000
+function tradeTimes(t){
+ const clock=x=>new Date(x).toISOString().slice(11,19)
+ return '<span>'+clock(t)+' UTC</span><span>'+clock(singapore(t))+' SGT</span>'
+}
+function snapshotLabel(t,stale){
+ return (stale?'Stale snapshot taken at ':'Snapshot taken at ')+snapshotTime(t)
+}
 function snapshotTime(t){
  const local=singapore(t)
  return stamp(t)+' UTC · '+(date(t)===date(local)?time(local):stamp(local))+' SGT'
@@ -337,7 +349,7 @@ $('rules').onclick=()=>dialog('11 pattern rules','<p>These are provisional price
 ['#9 · Mouse trap','Two highs within 0.35 ATR are swept after a rise of at least 1.6 ATR from the close three bars earlier. The second close after the sweep is below both highs.'],
 ['#10 / #11 · Bullish / bearish divergence','Price sets a lower low or higher high while both Wilder RSI (14) and the Awesome Oscillator (5/34 median-price averages) move in the opposite direction.']
 ].map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''))
-$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot shows UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. All indicators use closed candles. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Select an earlier match to inspect it. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
+$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot time is the latest completed candle’s close. Both the snapshot and the latest Binance trade show UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. All indicators use closed candles. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Select an earlier match to inspect it. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
 let spotPrice=null,bandPair=[],heatWindow='24h',heatToken=0,heatData=null
 const bandKinds=['resistance','support']
 const bandName=i=>i===0?'Upper resistance':'Lower support'
@@ -585,14 +597,14 @@ async function load(){
  const b=tail(d.bars),change=100*(b[4]/b[1]-1)
  $('closeLabel').textContent='Last '+labelTF(tf)+' close';$('closePrice').textContent=fmt(b[4]);$('change').className=cls(change);$('change').textContent=signed(change)+'%'
  const stale=Date.now()>=d.nextEnd
- $('status').className=stale?'status':'status ok';$('status').textContent=(stale?'Stale · ':staticSite?'Snapshot · ':'Closed ')+snapshotTime(d.end)
+ $('status').className=stale?'status':'status ok';$('status').textContent=snapshotLabel(d.end,stale)
  $('chartTitle').textContent=labelTF(tf)+' candles'
  $('source').textContent='Binance spot & perpetuals · Checked '+stamp(d.checked)+' UTC'
  events();updateBands();chart();metrics()
  }catch(err){
  if(n!==token)return
  $('status').className='status';$('status').textContent='Feed unavailable'
- if(d){$('status').textContent='Stale · '+snapshotTime(d.end)}
+ if(d){$('status').textContent=snapshotLabel(d.end,true)}
  else{$('message').hidden=false;$('content').hidden=true;$('message').textContent='Complete spot candles are unavailable. Try Refresh or another interval.'}
  }finally{if(n===token){$('refresh').disabled=false;$('copy').disabled=!d}}
 }
@@ -614,7 +626,7 @@ async function refreshSpot(){
    if(!Number.isFinite(price)||price<=0||!Number.isSafeInteger(ts)||age>15000||age< -5000)throw Error('Invalid trade')
    lastTradeTime=ts;spotPrice=price;updateBands()
    $('quote').textContent=fmt(price)
-   $('spotTime').innerHTML='<b>Binance spot</b>'+new Date(ts).toISOString().slice(11,19)+' UTC'
+   $('spotTime').innerHTML='<b>Binance spot</b>'+tradeTimes(ts)
  }catch(e){noSpot()}finally{fetchingSpot=false}
 }
 function expireSpot(){if(lastTradeTime&&Date.now()-lastTradeTime>15000)noSpot()}
