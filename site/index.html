@@ -204,7 +204,7 @@ td:last-child{text-align:right;font-family:var(--mono)}
  <div id="heatCards" aria-live="polite"></div>
  <div class="small" id="heatStatus"></div>
 </section>
-<footer><span id="source">Binance spot &amp; perpetuals</span><button id="method">How it works <i data-i="info"></i></button><a id="repo" href="https://github.com/aikeluargalee-tech/btc-patternflow-pages" target="_blank" rel="noopener noreferrer">GitHub repo <i data-i="external"></i></a></footer></main>
+<footer><span id="source">Binance spot · Perpetuals by venue</span><button id="method">How it works <i data-i="info"></i></button><a id="repo" href="https://github.com/aikeluargalee-tech/btc-patternflow-pages" target="_blank" rel="noopener noreferrer">GitHub repo <i data-i="external"></i></a></footer></main>
 <dialog id="modal"><div class="split"><h2 id="modalTitle"></h2><button id="close" aria-label="Close"><i data-i="close"></i></button></div><div id="detail"></div></dialog>
 <script>
 const $=s=>document.getElementById(s),icons={
@@ -494,7 +494,9 @@ function spark(series,colors,zero=false){
 const svg=s=>'<svg class="spark" viewBox="0 0 220 68" preserveAspectRatio="none" aria-hidden="true">'+s+'</svg>'
 function metrics(){
  info=[]
- const b=d.bars,c=tail(b)[4],move=c/b[60][1]-1,p=d.profile,a=tail(d.av),delta=100*(c/a-1),s=tail(d.spot),v=d.perp&&tail(d.perp),o=d.oi,f=d.fund
+ const b=d.bars,c=tail(b)[4],move=c/b[60][1]-1,p=d.profile,a=tail(d.av),delta=100*(c/a-1),s=tail(d.spot),v=d.perp&&tail(d.perp),deriv=derivativeView(d),{oi:o,fund:f,oiSource,fundSource,end:derivEnd}=deriv
+ renderedDerivativesEnd=derivEnd
+ const sourceTag=source=>source==='OKX'?'<b class="gold">OKX fallback</b>':'Binance'
  const span=({'15m':'6 hours','1h':'24 hours','4h':'4 days','1d':'24 days','1w':'24 weeks','1M':'24 months'})[tf],verb=s>0?'buying':s<0?'selling':'balanced flow',spot=move*s>0?'Spot '+verb+' supports the move':move*s<0?'Spot flow opposes the move':'No clear spot direction'
  $('summary').innerHTML='<span class="'+cls(move)+'">'+signed(move*100)+'%</span> over '+span+' · '+spot
  let html=''
@@ -512,15 +514,15 @@ function metrics(){
  [['Spot CVD',signed(s,2)+' BTC'],['Perpetual CVD',v==null?'Unavailable':signed(v,2)+' BTC']],'<p>Cumulative volume delta (CVD) adds buyer-initiated volume and subtracts seller-initiated volume. Both lines begin at zero and use BTC on the same scale. Spot is green and perpetuals are purple.</p><p>'+spot+'. This compares the direction of the spot price change with the sign of spot CVD. It does not establish trader intent.</p>')
  if(o){
  let change=100*(tail(o)/o[0]-1)
- card('Open interest',cap(signed(change)+'%',cls(change)),fmt(tail(o),1)+' BTC open',spark([o],['#79b4ff']),
- change===0?'Open interest was flat.':(change>0?'Positions expanded':'Positions contracted')+(move>0?' as price rose.':move<0?' as price fell.':' with flat price.'),
- [['Starting open interest',fmt(o[0],1)+' BTC'],['Ending open interest',fmt(tail(o),1)+' BTC'],['Change',signed(change)+'%']],'<p>Longer intervals use Binance’s historical daily metrics at the exact candle boundaries. Open interest measures outstanding BTCUSDT perpetual positions. Rising open interest shows new exposure. Every contract has both a long and a short, so this measure alone cannot identify the aggressive side or leverage level.</p>')
- }else na('Open interest','A complete series of Binance open interest observations was unavailable.')
+ card('Open interest',cap(signed(change)+'%',cls(change)),sourceTag(oiSource)+' · '+fmt(tail(o),1)+' BTC<br>'+span+' to '+stamp(derivEnd)+' UTC',spark([o],['#79b4ff']),
+ change===0?'Open interest was flat.':(change>0?'Positions expanded':'Positions contracted')+(derivEnd!==d.end?' over '+span+'.':move>0?' as price rose.':move<0?' as price fell.':' with flat price.'),
+ [['Venue',contractName(oiSource)],['Window start',utcText(edge(derivEnd,tf,-24))+' UTC'],['Window end',utcText(derivEnd)+' UTC'],['Starting open interest',fmt(o[0],1)+' BTC'],['Ending open interest',fmt(tail(o),1)+' BTC'],['Change',signed(change)+'%']],'<p>Open interest counts outstanding positions in BTC. A change in exposure alone cannot identify the aggressive side or leverage. All 25 observations must come from one venue.</p>','<p>'+contractName(oiSource)+' · 24 completed '+tf+' intervals.</p>')
+ }else na('Open interest','A complete series of 25 observations from one venue was unavailable for the selected window.')
  if(f){
  const [t,rate]=tail(f),r=f.map(a=>a[1]),mx=Math.max(...r.map(Math.abs))||1
- card('Funding rate',cap(signed(rate,4)+'%','violet'),'Settled · '+stamp(t),svg('<path d="M0 34H220" stroke="#424b5b"/>'+r.map((z,i)=>'<rect x="'+(i*220/r.length+1)+'" width="'+(220/r.length-3)+'" y="'+(34-Math.max(z,0)/mx*31)+'" height="'+Math.abs(z)/mx*31+'" rx="1" fill="'+(z<0?'#ff7185':'#b59bff')+'"/>').join('')),
+ card('Funding rate',cap(signed(rate,4)+'%','violet'),sourceTag(fundSource)+'<br>Settled '+stamp(t)+' UTC',svg('<path d="M0 34H220" stroke="#424b5b"/>'+r.map((z,i)=>'<rect x="'+(i*220/r.length+1)+'" width="'+(220/r.length-3)+'" y="'+(34-Math.max(z,0)/mx*31)+'" height="'+Math.abs(z)/mx*31+'" rx="1" fill="'+(z<0?'#ff7185':'#b59bff')+'"/>').join('')),
  rate===0?'No funding transfer.':rate>0?'Longs paid shorts.':'Shorts paid longs.',
- [['Settled at',stamp(t)+' UTC'],['Funding',signed(rate,5)+'%'],['Recent minimum',signed(Math.min(...r),5)+'%'],['Recent maximum',signed(Math.max(...r),5)+'%']],'<p>Positive funding means longs pay shorts. Persistent extreme rates can indicate crowded positioning. A single rate does not establish crowding.</p>','<p>Last settled funding at the selected candle close. Bars show up to 20 settlements, independent of the chart interval.</p>')
+ [['Venue',contractName(fundSource)],['Settled at',utcText(t)+' UTC'],['Funding',signed(rate,5)+'%'],['Recent minimum',signed(Math.min(...r),5)+'%'],['Recent maximum',signed(Math.max(...r),5)+'%']],'<p>Positive funding means longs pay shorts. Persistent extreme rates can indicate crowded positioning. A single rate does not establish crowding.</p>','<p>'+contractName(fundSource)+' · Latest settlement through '+utcText(derivEnd)+' UTC. Bars show up to 20 settlements. The chart interval does not set the funding frequency.</p>')
  }else na('Funding rate','No settlement was available within eight hours of the latest closed candle.')
  if(p){
  const level=i=>p.low+p.step*i,poc=level(p.poc+.5),low=level(p.left),high=level(p.right+1)
@@ -545,7 +547,7 @@ $('rules').onclick=()=>dialog('11 pattern rules','<p>These are provisional price
 ['#9 · Mouse trap','Two highs within 0.35 ATR are swept after a rise of at least 1.6 ATR from the close three bars earlier. The second close after the sweep is below both highs.'],
 ['#10 / #11 · Bullish / bearish divergence','Price sets a lower low or higher high while both Wilder RSI (14) and the Awesome Oscillator (5/34 median-price averages) move in the opposite direction.']
 ].map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''))
-$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot time is the latest completed candle’s close. Both the snapshot and the latest Binance trade show UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. Current structure uses 24 completed candles. A pivot needs two candles on either side. Consecutive highs or lows keep the more extreme pivot. A candle that is both resets the sequence because the order is unknown. Four alternating pivots with rising highs and lows indicate an uptrend, falling highs and lows a downtrend. Opposing directions indicate an expanding or contracting range. When the last close lies outside the latest swing pair, the heading reports that close. Live spot can cross a level before the next close. A current pattern must be recognized on the latest close, still within one ATR(14) of the final pivot and on the valid side of the outer pivot. These are provisional filters. Older matches are available in Pattern history. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Open Pattern history to inspect a past match. The chart overlay is historical. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
+$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot time is the latest completed candle’s close. Both the snapshot and the latest Binance trade show UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. Current structure uses 24 completed candles. A pivot needs two candles on either side. Consecutive highs or lows keep the more extreme pivot. A candle that is both resets the sequence because the order is unknown. Four alternating pivots with rising highs and lows indicate an uptrend, falling highs and lows a downtrend. Opposing directions indicate an expanding or contracting range. When the last close lies outside the latest swing pair, the heading reports that close. Live spot can cross a level before the next close. A current pattern must be recognized on the latest close, still within one ATR(14) of the final pivot and on the valid side of the outer pivot. These are provisional filters. Older matches are available in Pattern history. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Open Pattern history to inspect a past match. The chart overlay is historical. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>Open interest covers 24 closed intervals. Funding shows the latest settlement at the cutoff. If the spot snapshot lags, these two cards can refresh separately. Their times are shown in UTC. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. The browser also checks public derivatives feeds. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. Open interest and funding prefer Binance BTCUSDT. If Binance is unavailable on 15m, 1h or 4h, a labeled OKX BTC-USDT-SWAP reading may appear. The two markets can differ. Perpetual CVD stays on Binance.</p>')
 let spotPrice=null,bandPair=[],heatWindow='24h',heatToken=0,heatData=null
 // Browser counterpart of price_bands_v3 for delayed Pages builds.
 // Inputs are closed OHLCV candles and quote volume from the same Binance rows.
@@ -873,52 +875,134 @@ function tabs(){
  $('tabs').innerHTML=Object.keys(periods).map(k=>'<button aria-pressed="'+(k===tf)+'" class="'+(k===tf?'on':'')+'" data-t="'+k+'">'+labelTF(k)+'</button>').join('')
  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(tf!==b.dataset.t){tf=b.dataset.t;sel=-1;d=null;tabs();load()}})
 }
-// Repair missing snapshot fields only at matching candle boundaries.
+// Binance retains priority. An OKX series is always a separate instrument.
+const periodsOKX={'15m':'15m','1h':'1H','4h':'4H'}
+const swapOKX='BTC-USDT-SWAP',recentDerivatives=new Map()
+const derivativeNumber=x=>typeof x==='number'||(typeof x==='string'&&x.trim()!=='')?Number(x):NaN
+function completeOI(rows,t,end){
+ const byTime=new Map()
+ for(const pair of rows){
+   const [at,value]=pair
+   if(!Number.isSafeInteger(at)||at>end||at<edge(end,t,-24))continue
+   if(byTime.has(at)||!Number.isFinite(value)||value<=0)return null
+   byTime.set(at,value)
+ }
+ const series=Array.from({length:25},(_,i)=>byTime.get(edge(end,t,i-24)))
+ return series.every(Number.isFinite)?series:null
+}
+function settlements(pairs,end,intraday){
+ const a=pairs.filter(([at])=>Number.isSafeInteger(at)&&at>0&&at<=end).sort((a,b)=>a[0]-b[0]).slice(-20)
+ if(!a.length||a.some(([at,v],i)=>!Number.isFinite(v)||(i>0&&a[i-1][0]===at)))return null
+ const age=end-tail(a)[0]
+ return age>28800000||(intraday&&age===28800000)?null:a
+}
+function derivativeView(snap,now=Date.now()){
+ const t=snap.tf,intraday=!!periodsOKX[t],end=intraday?edge(now,t):snap.end
+ const latest=recentDerivatives.get(t)
+ const sources=[snap,latest].filter(s=>s&&s.tf===t&&s.end===end)
+ let oi=null,fund=null,oiSource='Binance',fundSource='Binance'
+ for(const s of sources){
+   if(!oi&&Array.isArray(s.oi)&&s.oi.length===25&&s.oi.every(x=>Number.isFinite(x)&&x>0))oi=s.oi
+   if(!fund&&Array.isArray(s.fund)&&s.fund.every(Array.isArray))fund=settlements(s.fund,end,intraday)
+ }
+ if(intraday)for(const {okx:b} of sources){
+   if(!b||b.instId!==swapOKX||b.end!==end||b.tf!==t)continue
+   if(!oi&&Array.isArray(b.oi)&&b.oi.every(Array.isArray)){
+     oi=completeOI(b.oi,t,end)
+     if(oi)oiSource='OKX'
+   }
+   if(!fund&&Array.isArray(b.fund)&&b.fund.every(Array.isArray)){
+     fund=settlements(b.fund,end,true)
+     if(fund)fundSource='OKX'
+   }
+ }
+ return {oi,fund,end,oiSource:oi?oiSource:null,fundSource:fund?fundSource:null}
+}
+const contractName=v=>v==='OKX'?'OKX BTC-USDT-SWAP (fallback)':'Binance BTCUSDT perpetual'
+async function fetchOKX(field,t,end){
+ const isOI=field==='oi'
+ const path=isOI?'rubik/stat/contracts/open-interest-history?instId='+swapOKX+'&period='+periodsOKX[t]+'&limit=100':
+   'public/funding-rate-history?instId='+swapOKX+'&limit=30'
+ const response=await fetch('https://www.okx.com/api/v5/'+path,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5500)})
+ if(!response.ok)throw Error('OKX unavailable')
+ const result=await response.json()
+ if(result.code!=='0'||!Array.isArray(result.data))throw Error('Invalid OKX response')
+ if(isOI){
+   const samples=result.data.map(r=>{
+     if(!Array.isArray(r)||r.length<4)throw Error('Bad OI record')
+     return [derivativeNumber(r[0]),derivativeNumber(r[2])]
+   })
+   const values=completeOI(samples,t,end)
+   return values?.map((v,i)=>[edge(end,t,i-24),v])
+ }
+ return settlements(result.data.filter(r=>r.instId===swapOKX&&r.instType==='SWAP')
+   .map(r=>[derivativeNumber(r.fundingTime),100*derivativeNumber(r.realizedRate)]),end,true)
+}
 async function fillFutures(snap){
- const end=snap.end, tf=snap.tf, series=snap.bars.slice(-24)
- const edges=series.map(b=>b[0]).concat(end)
- const period=tf, oiPeriod=['1w','1M'].includes(tf)?'1d':tf
- const valid=n=>typeof n==='number'&&Number.isFinite(n)
- const number=v=>v===null||v===''||typeof v==='boolean'?NaN:Number(v)
- const get=async(path)=>{
-   const r=await fetch('https://fapi.binance.com/'+path,{signal:AbortSignal.timeout(6000),credentials:'omit'})
+ const tf=snap.tf,intraday=!!periodsOKX[tf],end=intraday?edge(Date.now(),tf):snap.end
+ const matching=end===snap.end
+ const saved=recentDerivatives.get(tf)
+ const current=matching?snap:{tf,end}
+ // Never reuse a Binance or OKX observation from another closed window.
+ if(saved?.end===end){
+   for(const key of ['oi','fund'])if(!current[key]&&saved[key])current[key]=saved[key]
+   if(saved.okx)current.okx={...saved.okx,...current.okx}
+ }
+ const oiPeriod=['1w','1M'].includes(tf)?'1d':tf
+ const number=derivativeNumber
+ const get=async path=>{
+   const r=await fetch('https://fapi.binance.com/'+path,{signal:AbortSignal.timeout(5000),credentials:'omit',cache:'no-store'})
    if(!r.ok)throw Error('Unavailable')
    const list=await r.json()
    if(!Array.isArray(list)||!list.length)throw Error('No samples')
    return list
  }
  async function perp(){
-   if(snap.perp)return
-   const rows=await get('fapi/v1/klines?symbol=BTCUSDT&interval='+period+'&limit=100&endTime='+(end-1))
+   if(snap.perp||!matching)return
+   const rows=await get('fapi/v1/klines?symbol=BTCUSDT&interval='+tf+'&limit=100&endTime='+(end-1))
    const map=new Map(rows.map(r=>[r[0],r]))
    const curve=[0]
    for(let i=0;i<24;i++){
-     const r=map.get(edges[i])
-     if(!r||r[6]+1!==edges[i+1])return
+     const r=map.get(edge(end,tf,i-24))
+     if(!r||r[6]+1!==edge(end,tf,i-23))return
      const vol=number(r[5]),buy=number(r[9])
-     if(!valid(vol)||!valid(buy)||vol<=0||buy<0||buy>vol)return
-     const delta=2*buy-vol
-     curve.push(tail(curve)+delta)
+     if(!Number.isFinite(vol)||!Number.isFinite(buy)||vol<=0||buy<0||buy>vol)return
+     curve.push(tail(curve)+2*buy-vol)
    }
    snap.perp=curve
  }
- async function oi(){
-   if(snap.oi)return
-   const rows=await get('futures/data/openInterestHist?symbol=BTCUSDT&period='+oiPeriod+'&limit='+(oiPeriod==='1d'?30:100))
-   const map=new Map(rows.filter(x=>x.symbol==='BTCUSDT').map(x=>[x.timestamp,number(x.sumOpenInterest)]))
-   const samples=edges.map(t=>map.get(t)??snap.archivedOI?.[t])
-   if(samples.every(x=>valid(x)&&x>0))snap.oi=samples
- }
- async function funding(){
-   if(snap.fund)return
+ async function primary(field){
+   if(field==='oi'){
+     const rows=await get('futures/data/openInterestHist?symbol=BTCUSDT&period='+oiPeriod+'&limit='+(oiPeriod==='1d'?30:100))
+     const series=rows.filter(r=>r.symbol==='BTCUSDT').map(r=>[number(r.timestamp),number(r.sumOpenInterest)])
+     for(const [k,v] of Object.entries(current.archivedOI||{}))if(!series.some(([at])=>at===+k))series.push([+k,number(v)])
+     return completeOI(series,tf,end)
+   }
    const rows=await get('fapi/v1/fundingRate?symbol=BTCUSDT&limit=30&endTime='+end)
-   const rates=rows.filter(x=>x.symbol==='BTCUSDT'&&Number.isSafeInteger(x.fundingTime)&&x.fundingTime<=end)
-       .map(x=>[x.fundingTime,number(x.fundingRate)*100]).sort((a,b)=>a[0]-b[0]).slice(-20)
-   if(rates.length&&rates.every(x=>valid(x[1]))&&end-tail(rates)[0]<=28800000)snap.fund=rates
+   return settlements(rows.filter(x=>x.symbol==='BTCUSDT').map(x=>[x.fundingTime,number(x.fundingRate)*100]),end,intraday)
  }
- await Promise.allSettled([perp(),oi(),funding()])
+ async function repair(field){
+   const view=derivativeView(current)
+   if(view[field+'Source']==='Binance')return
+   const data=await primary(field).catch(()=>null)
+   if(data){current[field]=data;return}
+   if(!intraday||view[field])return
+   const backup=await fetchOKX(field,tf,end)
+   if(backup){
+     if(current.okx?.tf!==tf||current.okx.end!==end||current.okx.instId!==swapOKX)
+       current.okx={tf,end,instId:swapOKX}
+     current.okx[field]=backup
+   }
+ }
+ await Promise.allSettled([perp(),repair('oi'),repair('fund')])
+ if(intraday&&edge(Date.now(),tf)===end)recentDerivatives.set(tf,current)
 }
 
+let renderedDerivativesEnd=0
+function repairCards(snapshot){
+ if(!staticSite)return
+ fillFutures(snapshot).then(()=>{if(d===snapshot)metrics()}).catch(()=>{})
+}
 // Export the rendered selection synchronously, without requesting other intervals.
 const utcText=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')
 const bothTimes=t=>utcText(t)+' UTC / '+utcText(singapore(t))+' SGT'
@@ -941,9 +1025,11 @@ function liquidationLines(now){
 }
 function dataPacket(){
  const now=Date.now(),b=d.bars,last=tail(b),live=spotPrice!=null&&lastTradeTime<=now&&now-lastTradeTime<=15000
+ const deriv=derivativeView(d,now)
+ if(deriv.end!==renderedDerivativesEnd)metrics()
  const stale=now>=d.nextEnd||$('status').textContent.startsWith('Stale')
  const lines=[
-   'BTC PatternFlow | Binance BTC/USDT spot and BTCUSDT perpetual | '+labelTF(d.tf),
+   'BTC PatternFlow | Binance BTC/USDT spot | Perpetual venue shown per metric | '+labelTF(d.tf),
    'Copied '+bothTimes(now),
    'Binance spot trade '+(live?fmt(spotPrice)+' USDT at '+bothTimes(lastTradeTime):'unavailable'),
    (stale?'STALE snapshot':'Snapshot')+' | Last candle closed '+bothTimes(d.end),
@@ -972,8 +1058,13 @@ function dataPacket(){
  })
  lines.push('', 'SNAPSHOT METRICS | '+utcText(d.end)+' UTC')
  for(const {name,rows,desc} of info){
+   if(name==='Open interest'||name==='Funding rate')continue
    lines.push(name+(name==='Volume profile'?' (estimated 70% value area, '+d.fine+' spot candles)':'')+' | '+
      (rows.length?rows.map(([k,v])=>k+' '+v).join(' | '):'Unavailable')+' | '+desc)
+ }
+ lines.push('', 'PERPETUALS | '+tf+' | Cutoff '+utcText(deriv.end)+' UTC')
+ for(const {name,rows,desc} of info.filter(x=>['Open interest','Funding rate'].includes(x.name))){
+   lines.push(name+' | '+(rows.length?rows.map(([k,v])=>k+' '+v).join(' | '):'Unavailable')+' | '+desc)
  }
  lines.push('',...liquidationLines(now),'','CHART DATA | Oldest first | Prices in USDT, volume in BTC',
    'Open time UTC,Open,High,Low,Close,Volume')
@@ -981,11 +1072,13 @@ function dataPacket(){
  lines.push('', 'INDICATOR SERIES | Oldest first | Final 24 candles')
  const series=(name,values)=>{if(values)lines.push(name+' | '+values.map(v=>+v.toFixed(4)).join(', '))}
  series('Spot CVD (BTC, starting at zero)',d.spot)
- series('Perp CVD (BTC, starting at zero)',d.perp)
- series('Open interest (BTC, starting at window open)',d.oi)
+ series('Binance perp CVD (BTC, starting at zero)',d.perp)
+
  series('Anchored VWAP (USDT, from '+utcText(b.at(-d.av.length)[0])+' UTC)',d.av)
  if(d.profile)series('Estimated BTC volume per bin, ascending from '+d.profile.low.toFixed(4)+' USDT, width '+d.profile.step.toFixed(4)+' USDT',d.profile.bins)
- if(d.fund)lines.push('Funding settlements (UTC) | '+d.fund.map(([t,r])=>utcText(t)+' '+signed(r,5)+'%').join(' / '))
+ lines.push('', 'PERPETUAL SERIES | Through '+utcText(deriv.end)+' UTC')
+ if(deriv.oi)series(contractName(deriv.oiSource)+' open interest (BTC, 25 boundaries, starting '+utcText(edge(deriv.end,tf,-24))+' UTC)',deriv.oi)
+ if(deriv.fund)lines.push(contractName(deriv.fundSource)+' funding settlements (UTC) | '+deriv.fund.map(([t,r])=>utcText(t)+' '+signed(r,5)+'%').join(' / '))
  return lines.join('\n')
 }
 let copyTimer
@@ -1012,7 +1105,7 @@ async function load(){
  $('refresh').disabled=true
  $('copy').disabled=true
  if(!d){
- $('message').hidden=false;$('message').textContent='Loading '+tf+' spot and perpetual data…';$('content').hidden=true;$('source').textContent='Binance spot & perpetuals'
+ $('message').hidden=false;$('message').textContent='Loading '+tf+' spot and perpetual data…';$('content').hidden=true;$('source').textContent='Binance spot · Perpetuals by venue'
  }
  try{
  const response=await fetch(staticSite?'data/'+tf+'.json':'api?tf='+tf,{cache:'no-store',signal:AbortSignal.timeout(33000)})
@@ -1024,8 +1117,7 @@ async function load(){
    if(d?.tf===tf&&d.end===result.end&&JSON.stringify(d.bars)===JSON.stringify(result.bars)){
      for(const k of ['perp','fund','oi','profile'])if(!result[k]&&d[k])result[k]=d[k]
    }
-   await fillFutures(result)
-   if(n!==token)return
+   // Render the saved snapshot immediately. Repair derivatives in the background.
  }
  if(!d||d.end!==result.end)sel=-1
  d=result
@@ -1037,14 +1129,14 @@ async function load(){
  const stale=Date.now()>=d.nextEnd
  $('status').className=stale?'status':'status ok';$('status').textContent=snapshotLabel(d.end,stale)
  $('chartTitle').textContent=labelTF(tf)+' candles'
- $('source').textContent='Binance spot & perpetuals · Checked '+stamp(d.checked)+' UTC'
- events();refreshSwings(d);updateBands();chart();metrics()
+ $('source').textContent='Binance spot · Perpetuals by venue · Checked '+stamp(d.checked)+' UTC'
+ events();refreshSwings(d);updateBands();chart();metrics();repairCards(d)
  }catch(err){
  if(n!==token)return
  $('status').className='status';$('status').textContent='Feed unavailable'
  if(d){
    $('status').textContent=snapshotLabel(d.end,true)
-   updateStructure();updateBands()
+   updateStructure();updateBands();metrics();repairCards(d)
    refreshSwings(d)
  }
  else{$('message').hidden=false;$('content').hidden=true;$('message').textContent='Complete spot candles are unavailable. Try Refresh or another interval.'}
@@ -1081,6 +1173,9 @@ function expireSpot(){
  if(heatData&&now>=heatData.expires)heatMessage('Liquidation snapshot expired · Waiting for the next update.')
  if(lastTradeTime&&(now-lastTradeTime>15000||now<lastTradeTime))noSpot()
  if(!d)return
+ if(periodsOKX[tf]&&renderedDerivativesEnd!==edge(now,tf)&&!document.hidden){
+   metrics();repairCards(d)
+ }
  if(longView()&&!document.hidden){
    if(contextFrames(tf).some(t=>!levelSource(t,now))){
      prepareContext()
