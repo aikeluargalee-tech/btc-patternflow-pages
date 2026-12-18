@@ -161,6 +161,20 @@ td:last-child{text-align:right;font-family:var(--mono)}
 .band .bandRange small{font-size:11px;color:#98aac2}
 .srLine{display:block;border-top:1px solid var(--edge);margin-top:10px;padding-top:9px;font-size:12px;color:#b6c7d9;line-height:1.5}
 @media(max-width:440px){.band .bandRange{font-size:17px}}
+
+.ctxGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;margin-bottom:17px}
+.ctxPane{padding:15px 18px;min-width:0;display:flex;flex-direction:column}
+.ctxHead,.watchRow,.ctxRow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ctxHead{font-weight:600;font-size:15px;margin-bottom:10px;min-height:25px}
+.ctxPane small{font-size:12px;font-weight:400;color:#a6b7cf;display:block;line-height:1.55}
+.ctxRow,.watchRow{border-top:1px solid var(--edge);padding:9px 0;font-size:14px;font-weight:500}
+.ctxRow{display:grid;grid-template-columns:1fr 1.2fr 1.2fr;gap:9px}
+.ctxRow .up{color:var(--up)}.ctxRow .down{color:var(--down)}
+.watchRow .gold{font-size:12px}.ctxPane .ctxFoot{border-top:1px solid var(--edge);padding-top:9px;margin-top:auto}
+.ctxPane p{margin-bottom:13px}
+@media(max-width:1100px){.ctxGrid{grid-template-columns:1fr}.ctxRow{grid-template-columns:1fr 1fr 1fr}}
+@media(max-width:640px){.ctxPane{padding:13px 14px}.ctxRow{grid-template-columns:1fr 1fr;font-size:13px}.ctxRow>span:first-child{grid-column:1/-1;display:flex;align-items:center;gap:10px}.watchRow{gap:3px}.ctxRow>span{min-width:0}}
+@media(max-width:420px){.ctxRow{display:flex;align-items:stretch;flex-direction:column;gap:6px}.ctxRow>span{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}}
 </style></head>
 <body><header><div><div class="pair"><span class="coin">₿</span>BTC/USDT</div><div id="spotGroup"><div id="quote">—</div><div id="spotTime"><b>Binance spot</b>Checking…</div></div><span class="status" id="status" role="status" title="Snapshot time is the close of the latest completed candle.">Checking Binance…</span><div class="actions">
 <button class="outline" id="refresh"><i data-i="refresh"></i>Refresh</button>
@@ -175,6 +189,7 @@ td:last-child{text-align:right;font-family:var(--mono)}
 <div id="closedBar"><span id="closeLabel"></span><span id="closePrice"></span><span id="change"></span></div><div id="plot"></div></div>
 <div id="side"></div></div>
 <hr class="inset"><div class="section"><h2><i data-i="pulse"></i>Market pressure</h2><div id="summary"></div></div>
+<div id="srContext" hidden></div>
 <div id="srStatus" class="small"></div><div id="bands"><button id="band0" class="panel band" style="--accent:var(--down)"></button><button id="band1" class="panel band" style="--accent:var(--up)"></button></div>
 <div class="grid" id="metrics"></div>
 </div>
@@ -347,6 +362,7 @@ async function refreshSwings(s){
    if(q.every((v,i)=>Number.isFinite(v)&&v/bars[i][5]>=bars[i][3]*.999&&v/bars[i][5]<=bars[i][2]*1.001))
      item.bands=directBands(bars,q,t,end)
    if(d?.tf===t){updateStructure();updateBands()}
+   else if(d&&contextFrames(tf).includes(t))updateBands()
  }catch{ /* No signal until a valid window arrives. */ }
 }
 function currentReading(now=Date.now()){
@@ -607,66 +623,198 @@ function directBands(bars,q,t,end){
  return result
 }
 const bandKinds=['resistance','support']
-const bandName=i=>labelTF(tf)+' '+bandKinds[i]
+const bandName=i=>srLabel(tf)+' '+bandKinds[i]
 const bandText=v=>fmt(v.low)+' – '+fmt(v.high)
 const bandOrigin=v=>v.origin==='Retested reversal'?'Break and retest':v.touches+' confirmed pivot'+(v.touches===1?'':'s')
 const rank=(i,j)=>(i===0?'R':'S')+(j+1)
-function srSource(now=Date.now()){
- if(!d||d.tf!==tf)return null
- const s=now>=d.nextEnd?swingCache.get(tf):d,b=s?.bands
- if(!s||s.end>now||!(now<s.nextEnd)||b?.version!==3||b.tf!==tf||!Number.isFinite(b.atr)||b.atr<=0||
+// One reference per render or export, including both lower timeframes.
+const srContexts=new Map(),contextRequests=new Map()
+const contextFrames=t=>t==='1M'?['1d','1w']:t==='1w'?['1d']:[]
+const srLabel=t=>t==='1d'?'Daily':t==='1w'?'Weekly':t==='1M'?'Monthly':labelTF(t)
+function checkedLevels(s,t,now){
+ const b=s?.bands
+ if(!s||s.tf!==t||s.end!==edge(now,t)||!validWindow(s)||s.bars.length<84||
+    b?.version!==3||b.tf!==t||!Number.isFinite(b.atr)||b.atr<=0||
     b.through!==s.bars.at(-1)[0]||!Number.isInteger(b.count)||b.count<84||b.count>200)return null
  const limit=s.bars.at(-3)[0]
  return bandKinds.every(k=>Array.isArray(b[k])&&b[k].every(v=>v&&Number.isFinite(v.low)&&Number.isFinite(v.high)&&v.high>v.low&&v.low>0&&
-   Number.isSafeInteger(v.last)&&v.last<=limit&&Number.isInteger(v.touches)&&
+   Number.isSafeInteger(v.last)&&v.last<=limit&&v.last>=edge(s.end,t,-b.count)&&v.last===edge(v.last,t)&&Number.isInteger(v.touches)&&
    ((v.origin==='Confirmed'&&v.touches>=1&&v.strength>=3)||(v.origin==='Retested reversal'&&v.touches===0))))?s:null
 }
-function bandLive(s){
- const now=Date.now()
- return !!s&&spotPrice>0&&lastTradeTime>=s.end&&lastTradeTime<=now&&now-lastTradeTime<=15000
+function levelSource(t,now){
+ const saved=t===tf?d:srContexts.get(t)
+ return checkedLevels(saved,t,now)||checkedLevels(swingCache.get(t),t,now)
 }
-function activeBands(i,s=srSource()){
- if(!s)return []
- const price=bandLive(s)?spotPrice:tail(s.bars)[4]
- const valid=s.bands[bandKinds[i]].filter(v=>i===0?v.high>=price:v.low<=price)
+async function fetchContext(t){
+ const now=Date.now(),prior=contextRequests.get(t),end=edge(now,t)
+ if(levelSource(t,now)||prior?.end===end&&now-prior.start<30000)return
+ const ticket={start:now,end}
+ contextRequests.set(t,ticket)
+ try{
+   const r=await fetch(staticSite?'data/'+t+'.json':'api?tf='+t,{cache:'no-store',signal:AbortSignal.timeout(staticSite?8000:33000)})
+   if(r.ok){
+     const snap=await r.json()
+     if(contextRequests.get(t)!==ticket)return
+     if(checkedLevels(snap,t,Date.now()))srContexts.set(t,snap)
+   }
+ }catch{ /* A failed context request cannot replace the selected snapshot. */ }
+ if(contextRequests.get(t)!==ticket)return
+ if(staticSite&&!levelSource(t,Date.now()))await refreshSwings({tf:t,nextEnd:0})
+ if(d&&contextFrames(tf).includes(t))updateBands()
+}
+function prepareContext(){
+ for(const t of contextFrames(tf))fetchContext(t)
+}
+function referencePrice(s,day,now){
+ const minTime=Math.max(s?.end??0,day?.end??0)
+ if(Number.isFinite(spotPrice)&&spotPrice>0&&Number.isSafeInteger(lastTradeTime)&&lastTradeTime>=minTime&&lastTradeTime<=now&&now-lastTradeTime<=15000)
+   return {p:spotPrice,time:lastTradeTime,label:'Live spot'}
+ const fallback=longView()?day:s
+ if(!fallback)return null
+ return {p:tail(fallback.bars)[4],time:fallback.end,label:longView()?'Daily close':labelTF(tf)+' close'}
+}
+function activeBands(i,s,ref){
+ if(!s||!ref)return []
+ const valid=s.bands[bandKinds[i]].filter(v=>i===0?v.high>=ref.p:v.low<=ref.p)
  return i===0?valid.sort((a,b)=>a.low-b.low):valid.sort((a,b)=>b.high-a.high)
 }
-function bandDistance(v,i,s){
+function bandDistance(v,i,ref){
+ if(!ref)return 'No reference'
  if(!v)return 'No qualifying band'
- const live=bandLive(s),p=live?spotPrice:tail(s.bars)[4]
- const gap=Math.max(0,i===0?v.low-p:p-v.high)
- return (gap===0?'Inside band':fmt(100*gap/p)+'% '+(i===0?'above':'below'))+' '+(live?'spot':'at close')
+ const gap=Math.max(0,i===0?v.low-ref.p:ref.p-v.high)
+ return gap===0?'Inside band':fmt(100*gap/ref.p)+'% '+(i===0?'above':'below')+' '+(ref.label==='Live spot'?'spot':'close')
 }
-function srSummary(s){
- const prefix=labelTF(tf)+' · '+(['15m','1h','4h'].includes(tf)?'Intraday':'Higher timeframe')+' · S/R V3'
- if(!s)return prefix+' · Unavailable — waiting for verified candles'
- const [r,l]=[0,1].map(i=>activeBands(i,s)[0]),live=bandLive(s),p=live?spotPrice:tail(s.bars)[4]
+function refText(ref){
+ return ref?ref.label+' '+fmt(ref.p)+' USDT · '+utcText(ref.time)+' UTC':'No fresh reference · Rankings paused'
+}
+function srSummary({s,ref,rows}){
+ const prefix=srLabel(tf)+' · Confirmed S/R V3'+(longView()?' · '+labelTF(tf)+' ranks only':'')
+ if(!s)return prefix+' · Waiting for verified candles'
+ if(!ref)return prefix+' · Waiting for spot or a completed daily candle'
+ const r=rows[0][0],l=rows[1][0],p=ref.p
  const state=r&&l&&r.low<=p&&l.high>=p?'Overlapping bands':r&&r.low<=p?'Inside resistance':l&&l.high>=p?'Inside support':r&&l?'Between bands':'Incomplete range'
- return prefix+' · '+state+' · '+(live?'Live spot':'Close only')+' · '+(s===d?'':'Direct Binance · ')+stamp(s.end)+' UTC'
+ return prefix+' · '+state+' · '+(s===d?'':'Direct Binance · ')+'Candles through '+stamp(s.end)+' UTC'+(longView()?'':' · '+ref.label)
+}
+
+// Watch levels are raw historical pivots, never V3 scores or confirmed R/S ranks.
+// Use the same 84 displayed candles on a saved snapshot and a direct refresh.
+function watchPivots(s,ref){
+ if(!s||!ref)return []
+ const b=s.bars.slice(-84),out=[]
+ for(const sign of [1,-1]){
+   const col=sign===1?3:2,x=b.map(a=>sign*a[col]),side=sign===1?'resistance':'support'
+   const picks=[]
+   for(let i=2;i<b.length-2;i++){
+     if(!(x[i]<x[i-1]&&x[i]<x[i-2]&&x[i]<=x[i+1]&&x[i]<=x[i+2]))continue
+     const p=b[i][col],half=Math.min(.2*s.bands.atr,.02*p)
+     const low=p-half,high=p+half,far=sign===1?low:high
+     if(sign*(ref.p-far)>=0)continue
+     const broken=row=>sign*(row[4]-far)<0
+     // Only a new crossing or a first breach at the latest close is pending.
+     if(b.slice(i+1,-1).some(broken))continue
+     const closed=broken(tail(b))
+     if(closed&&i+2>=b.length-1)continue
+     if(s.bands[side].some(v=>v.low<=high&&v.high>=low))continue
+     picks.push({low,high,p,time:b[i][0],side,closed})
+   }
+   const chosen=[]
+   for(const v of picks.sort((a,b)=>sign*(a.p-b.p))){
+     if(!chosen.some(z=>v.low<=z.high&&v.high>=z.low))chosen.push(v)
+     if(chosen.length===2)break
+   }
+   out.push(...chosen)
+ }
+ return out
+}
+function periodRange(s,day){
+ if(!s||!day||day.end<=s.end)return null
+ const bars=day.bars.filter(b=>b[0]>=s.end)
+ if(!bars.length||bars[0][0]!==s.end||bars.length*periods['1d']!==day.end-s.end)return null
+ return {low:Math.min(...bars.map(b=>b[3])),high:Math.max(...bars.map(b=>b[2])),last:tail(bars)[0]}
+}
+function levelView(now=Date.now()){
+ const s=levelSource(tf,now),day=longView()?levelSource('1d',now):null
+ const ref=referencePrice(s,day,now),rows=bandKinds.map((k,i)=>activeBands(i,s,ref).slice(0,3))
+ const context=contextFrames(tf).map(t=>{
+   const source=t==='1d'?day:levelSource(t,now)
+   return {t,end:source?.end,upper:activeBands(0,source,ref)[0],lower:activeBands(1,source,ref)[0]}
+ })
+ return {s,ref,rows,context,range:periodRange(s,day),watch:longView()?watchPivots(s,ref):[]}
+}
+const isoDay=t=>new Date(t).toISOString().slice(0,10)
+const zoneLabel=(v,ready)=>!ready?'Unavailable':v?bandText(v):'No qualifying band'
+function watchLabel(v){
+ return 'Potential '+v.side+' · '+(v.side==='resistance'?'Prior low ':'Prior high ')+fmt(v.p)+' · '+isoDay(v.time)
+}
+function watchPhase(v){
+ const unit=tf==='1M'?'Monthly':'Weekly'
+ return v.closed?'First close through · Retest pending':unit+' close pending'
+}
+function rangeLabel(range){
+ return (tf==='1M'?'Month':'Week')+' so far · Completed days through '+isoDay(range.last)+' UTC'
+}
+function watchMessage(view){
+ if(!view.s||!view.ref)return 'Watch paused until verified candles and a reference price are available.'
+ return 'No new pivot crossings on this timeframe.'
+}
+function contextLines(view){
+ if(!view.context.length)return []
+ const lines=['CONFIRMED CONTEXT | USDT | '+refText(view.ref)]
+ for(const c of view.context){
+   const ready=c.end&&view.ref
+   lines.push(srLabel(c.t)+' | '+(c.end?'Through '+utcText(c.end)+' UTC':'Unavailable')+
+     ' | Resistance '+zoneLabel(c.upper,ready)+' | Support '+zoneLabel(c.lower,ready))
+ }
+ lines.push('DEVELOPING | '+labelTF(tf)+' | Unconfirmed observations only')
+ if(view.range)lines.push(rangeLabel(view.range)+' | Low '+fmt(view.range.low)+' | High '+fmt(view.range.high))
+ if(!view.watch.length)lines.push(watchMessage(view))
+ for(const v of view.watch)lines.push(watchLabel(v)+' | '+bandText(v)+' | '+watchPhase(v))
+ return lines
+}
+function renderContext(view){
+ const box=$('srContext')
+ box.hidden=!view.context.length
+ if(box.hidden){box.textContent='';return}
+ const rows=view.context.map(c=>{
+   const ready=c.end&&view.ref
+   return '<div class="ctxRow"><span><b>'+srLabel(c.t)+'</b><small>'+(c.end?'Through '+isoDay(c.end)+' UTC':'Unavailable')+'</small></span>'+
+     '<span><small class="down">Resistance</small>'+zoneLabel(c.upper,ready)+'</span>'+
+     '<span><small class="up">Support</small>'+zoneLabel(c.lower,ready)+'</span></div>'
+ }).join('')
+ const range=view.range
+ const watch=view.watch.map(v=>'<div class="watchRow"><span><b>'+bandText(v)+'</b><small>'+watchLabel(v)+'</small></span>'+
+   '<span class="gold">'+watchPhase(v)+'</span></div>').join('')
+ box.innerHTML='<div class="ctxGrid"><div class="panel ctxPane"><div class="ctxHead">Confirmed context <small>USDT</small></div>'+rows+
+   '<small class="ctxFoot">'+refText(view.ref)+'</small></div>'+
+   '<div class="panel ctxPane"><div class="ctxHead">'+srLabel(tf)+' watch <span class="tag gold">Unconfirmed</span></div>'+
+   (watch||'<p class="small">'+watchMessage(view)+'</p>')+
+   (range?'<small class="ctxFoot">'+rangeLabel(range)+'<br>Low '+fmt(range.low)+' &nbsp; · &nbsp; High '+fmt(range.high)+'</small>':'')+
+   '</div></div>'
 }
 function updateBands(){
  if(!d||$('content').hidden)return
- const prev=bandPair,s=srSource()
- $('srStatus').textContent=srSummary(s)
- const rows=bandKinds.map((_,i)=>activeBands(i,s).slice(0,3))
- // Do not draw refreshed levels on a chart from an earlier close.
+ const prev=bandPair,view=levelView(),{s,ref,rows}=view
+ renderContext(view)
+ $('srStatus').textContent=srSummary(view)
+ // Only confirmed ranks may be drawn on a chart from the same close.
  bandPair=rows.map(a=>s===d?a[0]:undefined)
  rows.forEach((list,i)=>{
   const el=$('band'+i),v=list[0]
-  const detail=v?bandOrigin(v)+' · Source '+stamp(v.last)+' UTC':s?'No level passed the V3 rules on this side.':'S/R withheld until current data is available.'
+  const detail=v?bandOrigin(v)+' · Source '+stamp(v.last)+' UTC':s&&ref?'No level passed the V3 rules on this side.':'Waiting for current data.'
   const other=list.slice(1).map((b,j)=>'<span class="srLine"><b>'+rank(i,j+1)+'</b> '+bandText(b)+' · '+bandOrigin(b)+'</span>').join('')
-  el.innerHTML='<span class="split"><span class="title">'+bandName(i)+icon('info')+'</span><span class="tag">'+(s?bandDistance(v,i,s):'Unavailable')+'</span></span><span class="bandRange">'+(v?'<b>'+rank(i,0)+'</b> '+bandText(v)+' <small>USDT</small>':'—')+'</span><span class="small">'+detail+'</span>'+other
+  el.innerHTML='<span class="split"><span class="title">'+bandName(i)+icon('info')+'</span><span class="tag">'+(s?bandDistance(v,i,ref):'Unavailable')+'</span></span><span class="bandRange">'+(v?'<b>'+rank(i,0)+'</b> '+bandText(v)+' <small>USDT</small>':'—')+'</span><span class="small">'+detail+'</span>'+other
  })
  if(prev.some((b,i)=>b!==bandPair[i])||prev.length!==2)chart()
 }
 bandKinds.forEach((kind,i)=>{
  $('band'+i).onclick=()=>{
- const s=srSource(),bands=activeBands(i,s)
+ const view=levelView(),bands=view.rows[i]
  dialog(bandName(i)+' · V3',
- '<p>'+srSummary(s)+'</p>'+
- (bands.length?table(bands.slice(0,3).map((v,j)=>[rank(i,j)+' · '+bandText(v),bandOrigin(v)+' · '+bandDistance(v,i,s)])):'<p>No current band available.</p>')+
- '<p>These levels apply only to '+labelTF(tf)+'. Select 1d or 1W for broader context. A missing level means no qualifying band was found in the available history.</p>'+
- '<p>V3 checks up to 200 closed candles. Confirmed pivots need two bars on each side and a cluster score of at least three. A broken level needs a later retest and close back on the new side. Half-width is 20% of ATR(14), capped at 2% of the midpoint.</p><p>Distances use the nearest edge. Price can move through a band. These zones do not predict a reversal.</p>')
+ '<p>'+srSummary(view)+'</p><p>'+refText(view.ref)+'</p>'+
+ (bands.length?table(bands.map((v,j)=>[rank(i,j)+' · '+bandText(v),bandOrigin(v)+' · '+bandDistance(v,i,view.ref)])):'<p>No current band available.</p>')+
+ '<p>These ranks apply only to '+labelTF(tf)+'. Closer zones can exist on other timeframes.</p>'+
+ (longView()?'<p>The watch checks the last 84 closed candles for prior highs or lows crossed by the reference price. A pending close or missing retest leaves a zone unconfirmed. It can disappear if price returns. The developing range only includes completed UTC days.</p>':'')+
+ '<p>V3 checks up to 200 closed candles. Confirmed pivots need two bars on each side and a cluster score of at least three. A broken level needs a later retest and close back on the new side. Half-width is 20% of ATR(14), capped at 2% of the midpoint.</p><p>Distances use the nearest edge. These zones do not predict a reversal.</p>')
  }
 })
 const cash=n=>'$'+fmt(n)
@@ -813,13 +961,14 @@ function dataPacket(){
  })
  lines.push('', 'MARKET PRESSURE | Latest 24 closed candles | '+utcText(b.at(-24)[0])+' to '+utcText(d.end)+' UTC',
    $('summary').textContent)
- const sr=srSource(now)
- lines.push('',srSummary(sr))
+ const view=levelView(now),sr=view.s
+ lines.push('',...contextLines(view),srSummary(view))
+ if(!view.context.length)lines.push(refText(view.ref))
  if(sr)lines.push(sr.bands.count+' closed candles | ATR(14) '+fmt(sr.bands.atr)+' USDT | Through '+utcText(sr.end)+' UTC')
  bandKinds.forEach((kind,i)=>{
-   const bands=activeBands(i,sr).slice(0,3)
-   lines.push(bandName(i)+(bands.length?' (USDT, nearest first)':sr?' — no qualifying band':' unavailable'))
-   bands.forEach((v,j)=>lines.push(rank(i,j)+' '+bandText(v)+' | '+bandDistance(v,i,sr)+' | '+bandOrigin(v)+' | source '+utcText(v.last)+' UTC'))
+   const bands=view.rows[i]
+   lines.push(bandName(i)+(bands.length?' (USDT, nearest first)':sr&&view.ref?' — no qualifying band':' unavailable'))
+   bands.forEach((v,j)=>lines.push(rank(i,j)+' '+bandText(v)+' | '+bandDistance(v,i,view.ref)+' | '+bandOrigin(v)+' | source '+utcText(v.last)+' UTC'))
  })
  lines.push('', 'SNAPSHOT METRICS | '+utcText(d.end)+' UTC')
  for(const {name,rows,desc} of info){
@@ -880,6 +1029,8 @@ async function load(){
  }
  if(!d||d.end!==result.end)sel=-1
  d=result
+ if(tf==='1d'||tf==='1w')srContexts.set(tf,d)
+ prepareContext()
  $('message').hidden=true;$('content').hidden=false
  const b=tail(d.bars),change=100*(b[4]/b[1]-1)
  $('closeLabel').textContent='Last '+labelTF(tf)+' close';$('closePrice').textContent=fmt(b[4]);$('change').className=cls(change);$('change').textContent=signed(change)+'%'
@@ -930,6 +1081,12 @@ function expireSpot(){
  if(heatData&&now>=heatData.expires)heatMessage('Liquidation snapshot expired · Waiting for the next update.')
  if(lastTradeTime&&(now-lastTradeTime>15000||now<lastTradeTime))noSpot()
  if(!d)return
+ if(longView()&&!document.hidden){
+   if(contextFrames(tf).some(t=>!levelSource(t,now))){
+     prepareContext()
+     updateBands()
+   }
+ }
  if(now>=d.nextEnd){
    if($('status').classList.contains('ok')){
      $('status').className='status'
