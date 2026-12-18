@@ -345,6 +345,13 @@ function currentReading(now=Date.now()){
  const fallback=now>=d.nextEnd&&recent?.bars&&now<recent.nextEnd
  const source=fallback?recent:d
  const result=structure(source,spotPrice,lastTradeTime,now)
+ if(result.reason==='Waiting for a fresh Binance trade.'){
+   const b=source.bars,{pivots,highs,lows,shape}=classifySwings(b),close=tail(b)[4]
+   const closed=relativeToSwings(close,tail(highs),tail(lows))
+   return {name:shape,shape,closed,close,highs,lows,end:source.end,live:'Waiting for fresh trade',
+     pattern:'Closed candles only · Live pattern check paused',
+     pivots:pivots.map(p=>({...p,open:b[p.i][0],known:b[p.i+3]?.[0]??source.end}))}
+ }
  if(fallback&&!result.reason){
    result.pattern='Chart and 11-pattern scan stale. Swings refreshed directly from Binance.'
  }
@@ -518,13 +525,19 @@ let spotPrice=null,bandPair=[],heatWindow='24h',heatToken=0,heatData=null
 const bandKinds=['resistance','support']
 const bandName=i=>i===0?'Upper resistance':'Lower support'
 const bandText=v=>fmt(v.low)+' – '+fmt(v.high)
+function bandLive(){
+ const now=Date.now()
+ return spotPrice!=null&&lastTradeTime>=d.end&&lastTradeTime<=now&&now-lastTradeTime<=15000&&now<d.nextEnd
+}
 function activeBands(i){
- if(!d?.bands||!spotPrice||lastTradeTime<d.end||Date.now()-lastTradeTime>15000||Date.now()>=d.nextEnd)return []
- const valid=d.bands[bandKinds[i]].filter(v=>i===0?v.high>=spotPrice:v.low<=spotPrice)
+ if(!d?.bands)return []
+ const price=bandLive()?spotPrice:tail(d.bars)[4]
+ const valid=d.bands[bandKinds[i]].filter(v=>i===0?v.high>=price:v.low<=price)
  return i===0?valid.sort((a,b)=>a.low-b.low):valid.sort((a,b)=>b.high-a.high)
 }
 function bandDistance(v,i){
- if(!v)return 'Unavailable'
+ if(!v)return 'No band'
+ if(!bandLive())return Date.now()>=d.nextEnd?'Stale · snapshot only':'At candle close'
  const gap=Math.max(0,i===0?v.low-spotPrice:spotPrice-v.high)
  return gap===0?'Inside band':fmt(100*gap/spotPrice)+'% '+(i===0?'above':'below')+' spot'
 }
@@ -544,7 +557,7 @@ bandKinds.forEach((kind,i)=>{
  $('band'+i).onclick=()=>{
  const bands=activeBands(i)
  dialog(bandName(i)+' · '+labelTF(tf),
- '<p>PatternFlow calculates these bands from Binance spot candles. Nearest candidate bands in USDT, measured from the current Binance spot trade. The distance on the card is to the nearest edge.</p>'+
+ '<p>PatternFlow calculates these bands from Binance spot candles. Nearest bands use live spot when fresh. Snapshot-only bands use the chart close and are historical.</p>'+
  (bands.length?table(bands.slice(0,4).map(v=>[bandText(v),v.touches+' pivot'+(v.touches===1?'':'s')])):'<p>No current band available.</p>')+
  '<p>The scan uses up to 200 closed candles on the selected timeframe. A swing '+(i===0?'high':'low')+' must hold for two bars on each side. Nearby swings form a band centered between the highest and lowest pivots in the group. The half-width is 20% of the latest 14-bar average true range, capped at 2% of the center price.</p><p>Only pivots after the last close through the far edge count. A single pivot has no repeat test. The band can move when the timeframe, volatility or spot price changes. These are historical price areas, not guaranteed reversal levels.</p>')
  }
@@ -594,7 +607,7 @@ async function loadHeat(){
    heatData=a
    displayHeat(a)
  }catch(e){
-   if(n===heatToken)heatMessage('Current '+range+' liquidation data unavailable. Check the CoinMarketCap link or refresh.')
+   if(n===heatToken&&(!heatData||heatData.window!==range||Date.now()>=heatData.expires))heatMessage('Current '+range+' liquidation data unavailable. Check the CoinMarketCap link or refresh.')
  }
 }
 document.querySelectorAll('[data-range]').forEach(btn=>btn.onclick=()=>{heatWindow=btn.dataset.range;loadHeat()})
@@ -605,8 +618,7 @@ function tabs(){
  $('tabs').innerHTML=Object.keys(periods).map(k=>'<button aria-pressed="'+(k===tf)+'" class="'+(k===tf?'on':'')+'" data-t="'+k+'">'+labelTF(k)+'</button>').join('')
  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(tf!==b.dataset.t){tf=b.dataset.t;sel=-1;d=null;tabs();load()}})
 }
-// The static site loads derivatives from the viewer's browser only where available.
-// All samples must align with the saved candle boundaries, including paired weeks.
+// Repair missing snapshot fields only at matching candle boundaries.
 async function fillFutures(snap){
  const end=snap.end, tf=snap.tf, series=snap.bars.slice(-24)
  const edges=series.map(b=>b[0]).concat(end)
@@ -696,7 +708,7 @@ function dataPacket(){
    $('summary').textContent)
  if(d.bands)lines.push('Support and resistance from '+d.bands.count+' closed candles | ATR(14) '+fmt(d.bands.atr)+' USDT')
  bandKinds.forEach((kind,i)=>{
-   const bands=live?activeBands(i).slice(0,4):[]
+   const bands=activeBands(i).slice(0,4)
    lines.push(bandName(i)+(bands.length?' (USDT, nearest first)':' unavailable'))
    for(const v of bands)lines.push(bandText(v)+' | '+bandDistance(v,i)+' | confirmed pivots '+v.touches+' | last '+utcText(v.last)+' UTC')
  })
@@ -750,6 +762,9 @@ async function load(){
  if(!response.ok||result.error||result.tf!==tf||!validWindow(result)||result.bars.length!==84||
     result.end>Date.now()||!Array.isArray(result.matches)||(d&&result.end<d.end))throw Error('Invalid snapshot')
  if(staticSite){
+   if(d?.tf===tf&&d.end===result.end&&JSON.stringify(d.bars)===JSON.stringify(result.bars)){
+     for(const k of ['perp','fund','oi','profile'])if(!result[k]&&d[k])result[k]=d[k]
+   }
    await fillFutures(result)
    if(n!==token)return
  }
@@ -784,7 +799,9 @@ async function refreshSpot(){
  if(fetchingSpot||document.hidden)return
  fetchingSpot=true
  try{
-   const url=staticSite?'https://data-api.binance.vision/api/v3/trades?symbol=BTCUSDT&limit=1':'spot'
+   const urls=staticSite?['https://data-api.binance.vision','https://api.binance.com'].map(base=>base+'/api/v3/trades?symbol=BTCUSDT&limit=1'):['spot']
+   for(const url of urls){
+    try{
    const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(4400)})
    if(!response.ok)throw Error('No quote')
    const data=await response.json(),trade=staticSite?data.at(-1):data
@@ -793,10 +810,14 @@ async function refreshSpot(){
    lastTradeTime=ts;spotPrice=price;updateBands();updateStructure();if(d)refreshSwings(d)
    $('quote').textContent=fmt(price)
    $('spotTime').innerHTML='<b>Binance spot</b>'+tradeTimes(ts)
- }catch(e){noSpot()}finally{fetchingSpot=false}
+   return
+    }catch(e){if(url===tail(urls))throw e}
+   }
+ }catch(e){if(!lastTradeTime||Date.now()-lastTradeTime>15000||Date.now()<lastTradeTime)noSpot()}finally{fetchingSpot=false}
 }
 function expireSpot(){
  const now=Date.now()
+ if(heatData&&now>=heatData.expires)heatMessage('Liquidation snapshot expired · Waiting for the next update.')
  if(lastTradeTime&&(now-lastTradeTime>15000||now<lastTradeTime))noSpot()
  if(!d)return
  if(now>=d.nextEnd){
