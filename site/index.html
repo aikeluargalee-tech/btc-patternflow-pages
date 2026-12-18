@@ -127,8 +127,31 @@ td:last-child{text-align:right;font-family:var(--mono)}
 #heatTabs button{padding:5px 15px;flex:0 0 auto}
 @media(max-width:1020px){.heatGrid{grid-template-columns:1fr 1fr}.heatCard:first-child{grid-column:1/-1}.heatCard{gap:12px}.band{padding:14px}.band .split{gap:6px}}
 @media(max-width:720px){#bands,.heatGrid{grid-template-columns:1fr;gap:9px}.band .bandRange{font-size:21px}.heatHead{gap:10px}.heatHead .controls{justify-content:space-between}.heatHead h3 span{margin-left:4px}.heatCard{padding:15px}.heatHead a{font-size:12px}.band .title{font-size:13px}#heatTabs button{padding:5px 11px}.band .tag{font-size:11px}.inset{margin-top:21px}}
+.actions{display:flex;gap:9px;flex-shrink:0}
+#copy{color:#8cebd8;border-color:#305c58;background:#152d2d;min-width:159px}
+#copy:hover{background:#20413e}
+#copy:disabled{opacity:.55;cursor:wait}
+#packet{width:100%;height:42vh;margin-top:12px;padding:10px;border:1px solid var(--edge);border-radius:6px;background:var(--bg);color:var(--fg);font:13px/1.5 var(--mono)}
+#repo{display:flex;align-items:center;gap:6px;color:var(--blue)}
+#repo:hover{text-decoration:underline}
+#repo .icon{width:14px}
+.status:before{flex-shrink:0}
+@media(max-width:960px){
+ header>div{height:auto;padding:13px 0;flex-wrap:wrap;gap:11px}
+ #spotGroup{margin-left:auto}
+ .status{margin-left:0;flex:1 0 calc(100% - 300px)}
+}
+@media(max-width:640px){
+ .status{flex:1 0 100%}
+ .actions{width:100%}
+ .actions button{flex:1}
+ #copy{flex:1.45}
+}
 </style></head>
-<body><header><div><div class="pair"><span class="coin">₿</span>BTC/USDT</div><div id="spotGroup"><div id="quote">—</div><div id="spotTime"><b>Binance spot</b>Checking…</div></div><span class="status" id="status" role="status">Checking Binance…</span><button class="outline" id="refresh"><i data-i="refresh"></i>Refresh</button></div></header>
+<body><header><div><div class="pair"><span class="coin">₿</span>BTC/USDT</div><div id="spotGroup"><div id="quote">—</div><div id="spotTime"><b>Binance spot</b>Checking…</div></div><span class="status" id="status" role="status">Checking Binance…</span><div class="actions">
+<button class="outline" id="refresh"><i data-i="refresh"></i>Refresh</button>
+<button class="outline" id="copy" disabled title="Copy the selected chart, market pressure and liquidation range as text"><i data-i="copy"></i><span id="copyLabel" role="status">Copy Data Packet</span></button>
+</div></div></header>
 <main>
 <div class="section"><h2><i data-i="scan"></i>Pattern scan</h2><div class="controls"><button id="rules" class="outline"><i data-i="list"></i>11 patterns</button><div class="tabs" id="tabs"></div></div></div>
 <div id="message" class="panel">Loading closed BTC/USDT candles…</div>
@@ -152,10 +175,12 @@ td:last-child{text-align:right;font-family:var(--mono)}
  <div id="heatCards" aria-live="polite"></div>
  <div class="small" id="heatStatus"></div>
 </section>
-<footer><span id="source">Binance spot &amp; perpetuals</span><button id="method">How it works <i data-i="info"></i></button></footer></main>
+<footer><span id="source">Binance spot &amp; perpetuals</span><button id="method">How it works <i data-i="info"></i></button><a id="repo" href="https://github.com/aikeluargalee-tech/btc-patternflow-pages" target="_blank" rel="noopener noreferrer">GitHub repo <i data-i="external"></i></a></footer></main>
 <dialog id="modal"><div class="split"><h2 id="modalTitle"></h2><button id="close" aria-label="Close"><i data-i="close"></i></button></div><div id="detail"></div></dialog>
 <script>
 const $=s=>document.getElementById(s),icons={
+copy:'M9 9h12v12H9zM5 15H3V3h12v2',
+external:'M13 4h7v7m0-7L9 15M9 5H4v15h15v-5',
 scan:'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M6 14l4-5 4 6 4-5',
 pulse:'M2 12h5l3-9 4 18 3-9h5',
 refresh:'M20 11a8 8 0 1 0-2 7M20 4v7h-7',
@@ -173,15 +198,24 @@ const longView=()=>['1w','2w','1M'].includes(tf)
 const labelTF=t=>['1w','2w'].includes(t)?t.toUpperCase():t
 const monthLabel=t=>new Date(t).toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'})
 const date=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:longView()?'numeric':undefined,timeZone:'UTC'}),time=t=>new Date(t).toISOString().slice(11,16),stamp=t=>date(t)+' · '+time(t)
+const singapore=t=>t+8*3600000
+function snapshotTime(t){
+ const local=singapore(t)
+ return stamp(t)+' UTC · '+(date(t)===date(local)?time(local):stamp(local))+' SGT'
+}
 function dialog(title,text){$('modalTitle').textContent=title;$('detail').innerHTML=text;$('modal').showModal();$('modal').scrollTop=0}
 $('close').onclick=()=>$('modal').close()
 $('modal').onclick=e=>{if(e.target===$('modal')&& !e.target.querySelector(':hover'))$('modal').close()}
 function table(rows){return '<table>'+rows.map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')+'</table>'}
-function later(m){
+function breakNote(m){
  const prices=m.points.map(a=>a[1]),after=d.bars.slice(m.bar+1)
  if(!after.length)return ''
  const crossed=after.some(b=>m.up?b[4]<Math.min(...prices):b[4]>Math.max(...prices))
- return crossed?'<br><span class="gold">Later close '+(m.up?'below the pattern low.':'above the pattern high.')+'</span>':''
+ return crossed?'Later close '+(m.up?'below the pattern low.':'above the pattern high.'):''
+}
+function later(m){
+ const note=breakNote(m)
+ return note?'<br><span class="gold">'+note+'</span>':''
 }
 function events(){
  const m=d.matches[sel],age=m=>83-m.bar,when=m=>stamp(d.bars[m.bar+1]?.[0]??d.end),ageText=m=>age(m)?age(m)+' bar'+(age(m)>1?'s':'')+' ago':'Latest close'
@@ -256,29 +290,29 @@ function metrics(){
  const span=({'15m':'6 hours','1h':'24 hours','4h':'4 days','1d':'24 days','1w':'24 weeks','2w':'48 weeks','1M':'24 months'})[tf],verb=s>0?'buying':s<0?'selling':'balanced flow',spot=move*s>0?'Spot '+verb+' supports the move':move*s<0?'Spot flow opposes the move':'No clear spot direction'
  $('summary').innerHTML='<span class="'+cls(move)+'">'+signed(move*100)+'%</span> over '+span+' · '+spot
  let html=''
- function card(name,value,sub,graph,desc,detail){
+ function card(name,value,sub,graph,desc,rows,notes,pre=lead){
  html+='<button class="metric" data-m="'+info.length+'"><span class="split title">'+name+icon('info')+'</span><span class="value">'+value+'</span><span class="small">'+sub+'</span>'+graph+'<span class="interpret">'+desc+'</span></button>'
- info.push([name,detail])
+ info.push({name,rows,desc,detail:pre+(rows.length?table(rows):'')+notes})
  }
- const na=(name,reason)=>card(name,'Unavailable','Missing or delayed feed','<span class="spark"></span>','No reading for this period.',reason)
+ const na=(name,reason)=>card(name,'Unavailable','Missing or delayed feed','<span class="spark"></span>','No reading for this period.',[],reason,'')
  const side=n=>n>0?'buyers':n<0?'sellers':'neither side'
  const cap=(s,k)=>'<span class="'+k+'">'+s+'</span>'
  const lead='<p>For the latest 24 completed '+tf+' candles ending '+stamp(d.end)+' UTC.</p>'
  card('Spot vs. perp CVD',cap(signed(s,1),cls(s))+' <small>BTC spot</small>',cap('● Spot','up')+' &nbsp; '+cap('● Perp '+(v==null?'unavailable':signed(v,1)),'violet'),
  spark(d.perp?[d.spot,d.perp]:[d.spot],['#38d6ae','#b59bff'],true),
  v==null?'Perpetual flow unavailable.':s*v<0?'Spot and perpetuals disagree.':s*v>0?'Both markets favor '+side(s)+'.':'One market has flat flow.',
- lead+table([['Spot CVD',signed(s,2)+' BTC'],['Perpetual CVD',v==null?'Unavailable':signed(v,2)+' BTC']])+'<p>Cumulative volume delta (CVD) adds buyer-initiated volume and subtracts seller-initiated volume. Both lines begin at zero and use BTC on the same scale. Spot is green and perpetuals are purple.</p><p>'+spot+'. This compares the direction of the spot price change with the sign of spot CVD. It does not establish trader intent.</p>')
+ [['Spot CVD',signed(s,2)+' BTC'],['Perpetual CVD',v==null?'Unavailable':signed(v,2)+' BTC']],'<p>Cumulative volume delta (CVD) adds buyer-initiated volume and subtracts seller-initiated volume. Both lines begin at zero and use BTC on the same scale. Spot is green and perpetuals are purple.</p><p>'+spot+'. This compares the direction of the spot price change with the sign of spot CVD. It does not establish trader intent.</p>')
  if(o){
  let change=100*(tail(o)/o[0]-1)
  card('Open interest',cap(signed(change)+'%',cls(change)),fmt(tail(o),1)+' BTC open',spark([o],['#79b4ff']),
  change===0?'Open interest was flat.':(change>0?'Positions expanded':'Positions contracted')+(move>0?' as price rose.':move<0?' as price fell.':' with flat price.'),
- lead+table([['Starting open interest',fmt(o[0],1)+' BTC'],['Ending open interest',fmt(tail(o),1)+' BTC'],['Change',signed(change)+'%']])+'<p>Longer intervals use Binance’s historical daily metrics at the exact candle boundaries. Open interest measures outstanding BTCUSDT perpetual positions. Rising open interest shows new exposure. Every contract has both a long and a short, so this measure alone cannot identify the aggressive side or leverage level.</p>')
+ [['Starting open interest',fmt(o[0],1)+' BTC'],['Ending open interest',fmt(tail(o),1)+' BTC'],['Change',signed(change)+'%']],'<p>Longer intervals use Binance’s historical daily metrics at the exact candle boundaries. Open interest measures outstanding BTCUSDT perpetual positions. Rising open interest shows new exposure. Every contract has both a long and a short, so this measure alone cannot identify the aggressive side or leverage level.</p>')
  }else na('Open interest','A complete series of Binance open interest observations was unavailable.')
  if(f){
  const [t,rate]=tail(f),r=f.map(a=>a[1]),mx=Math.max(...r.map(Math.abs))||1
  card('Funding rate',cap(signed(rate,4)+'%','violet'),'Settled · '+stamp(t),svg('<path d="M0 34H220" stroke="#424b5b"/>'+r.map((z,i)=>'<rect x="'+(i*220/r.length+1)+'" width="'+(220/r.length-3)+'" y="'+(34-Math.max(z,0)/mx*31)+'" height="'+Math.abs(z)/mx*31+'" rx="1" fill="'+(z<0?'#ff7185':'#b59bff')+'"/>').join('')),
  rate===0?'No funding transfer.':rate>0?'Longs paid shorts.':'Shorts paid longs.',
- '<p>Last settled funding at the selected candle close. Bars show up to 20 settlements, independent of the chart interval.</p>'+table([['Settled at',stamp(t)+' UTC'],['Funding',signed(rate,5)+'%'],['Recent minimum',signed(Math.min(...r),5)+'%'],['Recent maximum',signed(Math.max(...r),5)+'%']])+'<p>Positive funding means longs pay shorts. Persistent extreme rates can indicate crowded positioning. A single rate does not establish crowding.</p>')
+ [['Settled at',stamp(t)+' UTC'],['Funding',signed(rate,5)+'%'],['Recent minimum',signed(Math.min(...r),5)+'%'],['Recent maximum',signed(Math.max(...r),5)+'%']],'<p>Positive funding means longs pay shorts. Persistent extreme rates can indicate crowded positioning. A single rate does not establish crowding.</p>','<p>Last settled funding at the selected candle close. Bars show up to 20 settlements, independent of the chart interval.</p>')
  }else na('Funding rate','No settlement was available within eight hours of the latest closed candle.')
  if(p){
  const level=i=>p.low+p.step*i,poc=level(p.poc+.5),low=level(p.left),high=level(p.right+1)
@@ -286,14 +320,14 @@ function metrics(){
  let cy=67-(c-p.low)/p.step*2.1
  card('Volume profile',fmt(poc,0)+' <small>POC</small>','Estimated · 70% value area',svg(plot+'<path d="M0 '+cy+'H220" stroke="#f5fafe" stroke-dasharray="3 3"/>'),
  'Price '+(c>high?'above':c<low?'below':'inside')+' the value area.',
- lead+table([['Value area high',fmt(high)],['Point of control',fmt(poc)],['Value area low',fmt(low)],['Close',fmt(c)]])+'<p>The profile assigns each smaller '+d.fine+' spot candle’s volume to its VWAP in one of 32 equal price bins. The gold row is the busiest bin (POC). Blue rows expand toward the larger adjacent bin until they contain at least 70% including the POC. The dotted line is the close.</p><p>This is an estimate. Exact volume at each price requires individual trades.</p>')
+ [['Value area high',fmt(high)],['Point of control',fmt(poc)],['Value area low',fmt(low)],['Close',fmt(c)]],'<p>The profile assigns each smaller '+d.fine+' spot candle’s volume to its VWAP in one of 32 equal price bins. The gold row is the busiest bin (POC). Blue rows expand toward the larger adjacent bin until they contain at least 70% including the POC. The dotted line is the close.</p><p>This is an estimate. Exact volume at each price requires individual trades.</p>')
  }else na('Volume profile','The finer spot candles required for an estimate were incomplete.')
  const from=b[84-d.av.length][0]
  card('Anchored VWAP',cap(fmt(a,2),'gold'),'From '+date(from)+' '+time(from)+' '+d.anchor,spark([d.av],['#fbc475']),
  'Price '+fmt(Math.abs(delta))+'% '+(delta>=0?'above':'below')+' VWAP.',
- lead+table([['Anchor '+d.anchor,stamp(from)+' UTC'],['Anchored VWAP',fmt(a)],['Close vs. VWAP',signed(delta)+'%']])+'<p>For an up or flat window the anchor is the lowest low. For a down window it is the highest high. The calculation divides total spot quote volume by total BTC volume from that candle through the latest close.</p><p>This rolling, retrospective anchor may change on the next close. The gold overlay on the chart shows the same series.</p>')
+ [['Anchor '+d.anchor,stamp(from)+' UTC'],['Anchored VWAP',fmt(a)],['Close vs. VWAP',signed(delta)+'%']],'<p>For an up or flat window the anchor is the lowest low. For a down window it is the highest high. The calculation divides total spot quote volume by total BTC volume from that candle through the latest close.</p><p>This rolling, retrospective anchor may change on the next close. The gold overlay on the chart shows the same series.</p>')
  $('metrics').innerHTML=html
- document.querySelectorAll('[data-m]').forEach(btn=>btn.onclick=()=>dialog(...info[+btn.dataset.m]))
+ document.querySelectorAll('[data-m]').forEach(btn=>btn.onclick=()=>{const {name,detail}=info[+btn.dataset.m];dialog(name,detail)})
 }
 $('rules').onclick=()=>dialog('11 pattern rules','<p>These are provisional price and momentum rules. The original brief names the patterns but omits the full playbook. Candidates describe past price action and can overlap.</p><p>Each pivot must beat the prior two extremes and hold for the next two bars. The scan compares successive same-side pivots 4–30 bars apart. ATR is the mean true range of 14 candles at the last pivot.</p>'+[
 ['#1 / #2 · Double bottom / top with sweep','Price crosses the first pivot by at most 0.85 ATR, closes back inside within three candles including the sweep and remains inside at confirmation.'],
@@ -303,7 +337,7 @@ $('rules').onclick=()=>dialog('11 pattern rules','<p>These are provisional price
 ['#9 · Mouse trap','Two highs within 0.35 ATR are swept after a rise of at least 1.6 ATR from the close three bars earlier. The second close after the sweep is below both highs.'],
 ['#10 / #11 · Bullish / bearish divergence','Price sets a lower low or higher high while both Wilder RSI (14) and the Awesome Oscillator (5/34 median-price averages) move in the opposite direction.']
 ].map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''))
-$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>All times are UTC. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. All indicators use closed candles. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Select an earlier match to inspect it. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
+$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot shows UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. All indicators use closed candles. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Select an earlier match to inspect it. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
 let spotPrice=null,bandPair=[],heatWindow='24h',heatToken=0,heatData=null
 const bandKinds=['resistance','support']
 const bandName=i=>i===0?'Upper resistance':'Lower support'
@@ -313,14 +347,18 @@ function activeBands(i){
  const valid=d.bands[bandKinds[i]].filter(v=>i===0?v.high>=spotPrice:v.low<=spotPrice)
  return i===0?valid.sort((a,b)=>a.low-b.low):valid.sort((a,b)=>b.high-a.high)
 }
+function bandDistance(v,i){
+ if(!v)return 'Unavailable'
+ const gap=Math.max(0,i===0?v.low-spotPrice:spotPrice-v.high)
+ return gap===0?'Inside band':fmt(100*gap/spotPrice)+'% '+(i===0?'above':'below')+' spot'
+}
 function updateBands(){
  if(!d||$('content').hidden)return
  const prev=bandPair
  bandPair=bandKinds.map((_,i)=>activeBands(i)[0])
  bandPair.forEach((v,i)=>{
   const el=$('band'+i)
-  const gap=v?Math.max(0,i===0?v.low-spotPrice:spotPrice-v.high):0
-  const badge=v?(gap===0?'Inside band':fmt(100*gap/spotPrice)+'% '+(i===0?'above':'below')+' spot'):'Unavailable'
+  const badge=bandDistance(v,i)
   const detail=v?labelTF(tf)+' · '+v.touches+' confirmed pivot'+(v.touches>1?'s':'')+' · Last '+stamp(v.last)+' UTC':!spotPrice?'Waiting for a current Binance spot trade.':Date.now()>=d.nextEnd?'Waiting for the latest candle.':'No unbroken pivot band on this side.'
   el.innerHTML='<span class="split"><span class="title">'+bandName(i)+icon('info')+'</span><span class="tag">'+badge+'</span></span><span class="bandRange">'+(v?bandText(v)+' <small class="small" style="display:inline">USDT</small>':'—')+'</span><span class="small">'+detail+'</span>'
  })
@@ -442,10 +480,93 @@ async function fillFutures(snap){
  await Promise.allSettled([perp(),oi(),funding()])
 }
 
+// Export the rendered selection synchronously, without requesting other intervals.
+const utcText=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')
+const bothTimes=t=>utcText(t)+' UTC / '+utcText(singapore(t))+' SGT'
+function liquidationLines(now){
+ const a=heatData
+ const lines=['BTC LIQUIDATIONS | CoinMarketCap Exact | Hyperliquid · All Markets | '+heatWindow+' (independent range)']
+ if(!a||a.window!==heatWindow||now>=a.expires){
+   lines.push('Unavailable — no current liquidation data for this range.')
+   return lines
+ }
+ const share=Math.round(100*a.above/(a.above+a.below)),z=a.magnet
+ lines.push('Potential exposure in USD. Latest '+a.granularity+' bucket '+utcText(a.at)+' UTC. Checked '+utcText(a.checked)+' UTC.',
+   'Hyperliquid mark '+cash(a.mark)+' | CoinMarketCap BTC reference '+cash(a.price))
+ for(const [side,k] of Object.entries(a.key)){
+   lines.push('Key level for '+side+' '+cash(k.level)+' | '+fmt(k.distance,2)+'% '+(side==='shorts'?'above':'below')+' mark | '+cash(k.amount))
+ }
+ lines.push('Largest magnet zone '+cash(z.level)+' | '+z.side+'s | '+fmt(z.distance,2)+'% '+z.direction.toLowerCase()+' BTC reference | '+cash(z.amount),
+   'Above price '+cash(a.above)+' ('+share+'%) | Below price '+cash(a.below)+' ('+(100-share)+'%)')
+ return lines
+}
+function dataPacket(){
+ const now=Date.now(),b=d.bars,last=tail(b),live=spotPrice!=null&&now-lastTradeTime<=15000
+ const stale=now>=d.nextEnd||$('status').textContent.startsWith('Stale')
+ const lines=[
+   'BTC PatternFlow | Binance BTC/USDT spot and BTCUSDT perpetual | '+labelTF(d.tf),
+   'Copied '+bothTimes(now),
+   'Binance spot trade '+(live?fmt(spotPrice)+' USDT at '+bothTimes(lastTradeTime):'unavailable'),
+   (stale?'STALE snapshot':'Snapshot')+' | Last candle closed '+bothTimes(d.end),
+   'Snapshot checked '+utcText(d.checked)+' UTC | Next candle close '+utcText(d.nextEnd)+' UTC',
+   'Last candle open '+fmt(last[1])+' | high '+fmt(last[2])+' | low '+fmt(last[3])+' | close '+fmt(last[4])+' USDT | change '+$('change').textContent+' | volume '+last[5]+' BTC',
+   '', 'PATTERN SCAN | 11 rules | '+d.matches.length+' recent candidates | Prices in USDT'
+ ]
+ if(!d.matches.length)lines.push('No recent match.')
+ d.matches.forEach((m,i)=>{
+   const when=b[m.bar+1]?.[0]??d.end
+   lines.push((i===sel?'[Selected] ':'')+'#'+m.id+' '+m.name+' | '+(m.up?'Bullish':'Bearish')+' | recognized '+utcText(when)+' UTC | '+(b.length-1-m.bar)+' bars ago',
+     m.why+(breakNote(m)?' '+breakNote(m):''),
+     'Pivot levels (candle start UTC) '+m.points.map(([j,p])=>utcText(b[j][0])+' @ '+fmt(p)).join(' / '))
+ })
+ lines.push('', 'MARKET PRESSURE | Latest 24 closed candles | '+utcText(b.at(-24)[0])+' to '+utcText(d.end)+' UTC',
+   $('summary').textContent)
+ if(d.bands)lines.push('Support and resistance from '+d.bands.count+' closed candles | ATR(14) '+fmt(d.bands.atr)+' USDT')
+ bandKinds.forEach((kind,i)=>{
+   const bands=live?activeBands(i).slice(0,4):[]
+   lines.push(bandName(i)+(bands.length?' (USDT, nearest first)':' unavailable'))
+   for(const v of bands)lines.push(bandText(v)+' | '+bandDistance(v,i)+' | confirmed pivots '+v.touches+' | last '+utcText(v.last)+' UTC')
+ })
+ for(const {name,rows,desc} of info){
+   lines.push(name+(name==='Volume profile'?' (estimated 70% value area, '+d.fine+' spot candles)':'')+' | '+
+     (rows.length?rows.map(([k,v])=>k+' '+v).join(' | '):'Unavailable')+' | '+desc)
+ }
+ lines.push('',...liquidationLines(now),'','CHART DATA | Oldest first | Prices in USDT, volume in BTC',
+   'Open time UTC,Open,High,Low,Close,Volume')
+ for(const [t,...values] of b)lines.push([utcText(t),...values].join(','))
+ lines.push('', 'INDICATOR SERIES | Oldest first | Final 24 candles')
+ const series=(name,values)=>{if(values)lines.push(name+' | '+values.map(v=>+v.toFixed(4)).join(', '))}
+ series('Spot CVD (BTC, starting at zero)',d.spot)
+ series('Perp CVD (BTC, starting at zero)',d.perp)
+ series('Open interest (BTC, starting at window open)',d.oi)
+ series('Anchored VWAP (USDT, from '+utcText(b.at(-d.av.length)[0])+' UTC)',d.av)
+ if(d.profile)series('Estimated BTC volume per bin, ascending from '+d.profile.low.toFixed(4)+' USDT, width '+d.profile.step.toFixed(4)+' USDT',d.profile.bins)
+ if(d.fund)lines.push('Funding settlements (UTC) | '+d.fund.map(([t,r])=>utcText(t)+' '+signed(r,5)+'%').join(' / '))
+ return lines.join('\n')
+}
+let copyTimer
+$('copy').onclick=async()=>{
+ if(!d||d.tf!==tf)return
+ const packet=dataPacket()
+ clearTimeout(copyTimer)
+ try{
+   await navigator.clipboard.writeText(packet)
+   $('copyLabel').textContent='Copied!'
+   copyTimer=setTimeout(()=>{$('copyLabel').textContent='Copy Data Packet'},2000)
+ }catch{
+   $('copyLabel').textContent='Copy Data Packet'
+   dialog('Copy Data Packet','<p>Automatic copying is unavailable. Copy the selected text with Ctrl+C, ⌘C or your device’s Copy command.</p><textarea id="packet" aria-label="Dashboard data packet" readonly spellcheck="false"></textarea>')
+   $('packet').value=packet
+   $('packet').focus()
+   $('packet').select()
+ }
+}
+
 async function load(){
  const n=++token
  $('status').textContent='Checking Binance…';$('status').className='status'
  $('refresh').disabled=true
+ $('copy').disabled=true
  if(!d){
  $('message').hidden=false;$('message').textContent='Loading '+tf+' spot and perpetual data…';$('content').hidden=true;$('source').textContent='Binance spot & perpetuals'
  }
@@ -464,16 +585,16 @@ async function load(){
  const b=tail(d.bars),change=100*(b[4]/b[1]-1)
  $('closeLabel').textContent='Last '+labelTF(tf)+' close';$('closePrice').textContent=fmt(b[4]);$('change').className=cls(change);$('change').textContent=signed(change)+'%'
  const stale=Date.now()>=d.nextEnd
- $('status').className=stale?'status':'status ok';$('status').textContent=(stale?'Stale · ':staticSite?'Snapshot · ':'Closed ')+stamp(d.end)+' UTC'
+ $('status').className=stale?'status':'status ok';$('status').textContent=(stale?'Stale · ':staticSite?'Snapshot · ':'Closed ')+snapshotTime(d.end)
  $('chartTitle').textContent=labelTF(tf)+' candles'
  $('source').textContent='Binance spot & perpetuals · Checked '+stamp(d.checked)+' UTC'
  events();updateBands();chart();metrics()
  }catch(err){
  if(n!==token)return
  $('status').className='status';$('status').textContent='Feed unavailable'
- if(d){$('status').textContent='Stale · '+stamp(d.end)+' UTC'}
+ if(d){$('status').textContent='Stale · '+snapshotTime(d.end)}
  else{$('message').hidden=false;$('content').hidden=true;$('message').textContent='Complete spot candles are unavailable. Try Refresh or another interval.'}
- }finally{if(n===token)$('refresh').disabled=false}
+ }finally{if(n===token){$('refresh').disabled=false;$('copy').disabled=!d}}
 }
 let fetchingSpot=false,lastTradeTime=0
 function noSpot(){
