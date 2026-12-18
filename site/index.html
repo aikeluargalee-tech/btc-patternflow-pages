@@ -48,7 +48,7 @@ h2 .icon{color:var(--up);width:21px;height:21px}
 #side h3{font-size:22px;line-height:1.25;letter-spacing:-.55px;margin:13px 0 6px}
 #side p{font-size:13.5px;color:#c2cddd;line-height:1.5;margin:12px 0 16px}
 #side .caption{border-top:1px solid var(--edge);padding:14px 0 7px}
-#events{max-height:95px;overflow:auto;scrollbar-width:thin}
+#history{margin-top:18px}#history summary{cursor:pointer;color:var(--blue)}.event{flex-wrap:wrap}#events{max-height:95px;overflow:auto;scrollbar-width:thin}
 .event{width:100%;justify-content:flex-start;gap:8px;padding:6px 4px;text-align:left;font-size:12px;color:#cdd6e4}
 .event span:last-child{margin-left:auto;font-size:11px;color:var(--soft)}
 .event.selected{background:#232d3b;color:white}
@@ -195,7 +195,7 @@ wave:'M2 17l6-6 4 3 9-9',
 close:'M6 6l12 12M18 6L6 18',download:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4'}
 const icon=k=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>'
 document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=icon(e.dataset.i))
-let tf='1h',d,sel=0,showAv=true,token=0,info=[]
+let tf='1h',d,sel=-1,showAv=true,token=0,info=[]
 const periods={'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000,'2w':1209600000,'1M':null},tail=a=>a.at(-1)
 const fmt=(n,p=2)=>n.toLocaleString('en-US',{minimumFractionDigits:p,maximumFractionDigits:p}),signed=(n,p=2)=>(n>0?'+':'')+fmt(n,p),cls=n=>n>0?'up':n<0?'down':'',color=n=>n>0?'#38d6ae':n<0?'#ff7185':'#94a3b8'
 const staticSite=true
@@ -229,11 +229,91 @@ function later(m){
  const note=breakNote(m)
  return note?'<br><span class="gold">'+note+'</span>':''
 }
+// Use only confirmed pivots. The current trade can cross a level but cannot confirm a pivot.
+function structure(snapshot,price,now){
+ const b=snapshot.bars
+ if(now>=snapshot.nextEnd)return ['Structure unavailable','The candle snapshot is stale. Waiting for updated candles.','']
+ if(price==null)return ['Structure unavailable','Waiting for a fresh Binance trade.','']
+ function swings(column,sign){
+   const x=b.map(row=>sign*row[column]),out=[]
+   for(let i=Math.max(2,b.length-24);i<b.length-2;i++){
+     if(x[i]>Math.max(x[i-1],x[i-2])&&x[i]>=Math.max(x[i+1],x[i+2]))out.push(b[i][column])
+   }
+   return out.slice(-2)
+ }
+ const highs=swings(2,1),lows=swings(3,-1)
+ const h=tail(highs),l=tail(lows)
+ let name='No clear structure',tone=''
+ const evidence=[]
+ if(highs.length)evidence.push('Highs '+highs.map(v=>fmt(v)).join(' → '))
+ if(lows.length)evidence.push('Lows '+lows.map(v=>fmt(v)).join(' → '))
+ if(h>l){
+   if(price>h){name='Above swing high';tone='up'}
+   else if(price<l){name='Below swing low';tone='down'}
+   else if(highs.length===2&&lows.length===2){
+     if(h>highs[0]&&l>lows[0]){name='Uptrend';tone='up'}
+     if(h<highs[0]&&l<lows[0]){name='Downtrend';tone='down'}
+     if(h<highs[0]&&l>lows[0])name='Contracting range'
+     if(h>highs[0]&&l<lows[0])name='Expanding range'
+   }
+ }
+ const near=snapshot.matches.filter(m=>{
+   if(m.bar!==b.length-1)return false
+   const prices=m.points.map(p=>p[1]),pivot=tail(prices)
+   return Math.abs(price-pivot)<=snapshot.bands.atr &&
+     (m.up?price>=Math.min(...prices):price<=Math.max(...prices))
+ })
+ const patterns=near.map(m=>'#'+m.id+' '+m.name+' ('+(m.up?'bullish':'bearish')+')')
+ return [name,evidence.join('\n')||'No confirmed swings in the last 24 candles.',tone,
+   patterns.length?'Latest close near spot · '+patterns.join(' / '):'No current match among 11 patterns']
+}
+// A Pages deployment can lag a close. Refresh swings independently without
+// attributing the older chart, indicators or pattern matches to these bars.
+const swingCache=new Map()
+async function refreshSwings(s){
+ const step=periods[s.tf],now=Date.now()
+ if(!staticSite||now<s.nextEnd||!step||s.tf==='2w')return
+ const end=s.end+Math.floor((now-s.end)/step)*step
+ const cache=swingCache.get(s.tf)
+ if(cache?.end===end&&(cache.bars||now-cache.requested<30000))return
+ const item={end,requested:now,nextEnd:end+step,matches:[]}
+ swingCache.set(s.tf,item)
+ try{
+   const res=await fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval='+s.tf+'&limit=26&endTime='+(end-1),{cache:'no-store',signal:AbortSignal.timeout(6000)})
+   if(!res.ok)return
+   const rows=await res.json()
+   if(rows.length!==26||!rows.every((r,i)=>r[0]===end-(26-i)*step&&r[6]+1===r[0]+step&&Number(r[2])>=Number(r[3])&&Number(r[3])>0))return
+   item.bars=rows.map(r=>r.slice(0,6).map(Number))
+   if(d===s)updateStructure()
+ }catch{ /* Keep the explicit unavailable state. */ }
+}
+function currentReading(){
+ const now=Date.now(),price=now-lastTradeTime<=15000?spotPrice:null
+ const recent=swingCache.get(d.tf)
+ if(now>=d.nextEnd&&recent?.bars&&now<recent.nextEnd&&price!=null){
+   const result=structure(recent,price,now)
+   result[3]='Binance swings through '+stamp(recent.end)+' UTC · Chart and 11-pattern scan stale'
+   return result
+ }
+ return structure(d,price,now)
+}
+function updateStructure(){
+ if(!d||!$('structure'))return
+ const [name,detail,tone,pattern]=currentReading()
+ $('structure').innerHTML='<div class="split"><div class="eyebrow" style="text-transform:none">Current structure · '+labelTF(tf)+'</div><span class="small">'+(pattern?'Spot vs. swings':'')+'</span></div><h3 class="'+tone+'">'+name+'</h3><p style="white-space:pre-line">'+detail+'</p>'+(pattern?'<div class="small">'+pattern+'</div>':'')
+}
 function events(){
- const m=d.matches[sel],age=m=>83-m.bar,when=m=>stamp(d.bars[m.bar+1]?.[0]??d.end),ageText=m=>age(m)?age(m)+' bar'+(age(m)>1?'s':'')+' ago':'Latest close'
- $('side').innerHTML=m?'<div class="split"><div class="eyebrow">'+(sel?'Earlier':'Latest')+' candidate</div><span class="tag '+(m.up?'up':'down')+'">'+(m.up?'Bullish':'Bearish')+' · #'+m.id+'</span></div><h3>'+m.name+'</h3><div class="small">'+when(m)+' UTC · '+ageText(m)+'</div><p>'+m.why+later(m)+'</p><div class="split caption"><div class="mini">Recent matches</div><span class="small">'+d.matches.length+' found</span></div><div id="events">'+d.matches.map((a,i)=>'<button class="event '+(sel===i?'selected':'')+'" data-s="'+i+'"><i class="'+(a.up?'up':'down')+'">#'+a.id+'</i>'+a.name+'<span>'+ageText(a)+'</span></button>').join('')+'</div>':'<div class="eyebrow">11 patterns checked</div><h3>No recent match</h3><p>No candidate met the provisional rules in the last 52 closed bars. Try a different timeframe to check a wider or shorter window.</p>'
- document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sel=+b.dataset.s;events();chart()})
- if($('events'))$('events').scrollTop=Math.max(0,sel-1)*30
+ const m=d.matches[sel]
+ const history=d.matches.map((a,i)=>'<button class="event '+(sel===i?'selected':'')+'" data-s="'+i+'"><i class="'+(a.up?'up':'down')+'">#'+a.id+'</i>'+a.name+'<span>'+stamp(d.bars[a.bar+1]?.[0]??d.end)+' UTC</span></button>').join('')
+ $('side').innerHTML='<div id="structure"></div><details id="history" '+(m?'open':'')+'><summary class="caption mini">Pattern history · '+d.matches.length+'</summary><div id="events">'+(history||'No historical matches.')+'</div>'+(m?'<p>Historical overlay · '+m.name+'<br>'+m.why+later(m)+'</p><button class="outline" id="clearHistory">Clear overlay</button>':'')+'</details>'
+ updateStructure()
+ function select(i){sel=i;events();chart()}
+ document.querySelectorAll('[data-s]').forEach(btn=>btn.onclick=()=>select(+btn.dataset.s===sel?-1:+btn.dataset.s))
+ if(m){
+   $('clearHistory').onclick=()=>select(-1)
+   $('events').scrollTop=$('events').children[sel].offsetTop-$('events').children[0].offsetTop
+   $('history').ontoggle=()=>{if(!$('history').open&&sel>=0)select(-1)}
+ }
 }
 function chart(){
  if(!d||$('content').hidden)return
@@ -349,7 +429,7 @@ $('rules').onclick=()=>dialog('11 pattern rules','<p>These are provisional price
 ['#9 · Mouse trap','Two highs within 0.35 ATR are swept after a rise of at least 1.6 ATR from the close three bars earlier. The second close after the sweep is below both highs.'],
 ['#10 / #11 · Bullish / bearish divergence','Price sets a lower low or higher high while both Wilder RSI (14) and the Awesome Oscillator (5/34 median-price averages) move in the opposite direction.']
 ].map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''))
-$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot time is the latest completed candle’s close. Both the snapshot and the latest Binance trade show UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. All indicators use closed candles. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Select an earlier match to inspect it. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
+$('method').onclick=()=>dialog('Reading the dashboard','<h3>Pattern scan</h3><p>The snapshot time is the latest completed candle’s close. Both the snapshot and the latest Binance trade show UTC and Singapore time (SGT, UTC+8). Other times use UTC. Copy Data Packet copies the selected timeframe, all chart candles, market pressure and the independent liquidation range as text. You choose where to paste it. Weeks start on Monday. Two-week bars pair consecutive weeks starting from 5 January 1970. Monthly bars follow calendar months. The header shows the latest Binance BTC/USDT spot trade and its exchange time. It checks every five seconds while visible. The chart shows the last completed candle and its open-to-close percentage change. Current structure compares the latest spot trade with confirmed swings in the last 24 completed candles. Two rising highs and lows indicate an uptrend, two falling highs and lows a downtrend. Spot outside the latest swing levels can reverse before close. A current pattern must be recognized on the latest close, still within one ATR(14) of the final pivot and on the valid side of the outer pivot. These are provisional filters. Older matches are available in Pattern history. Hover or touch a candle for its opening time, prices and volume. Colored dots mark pivots and shading ends at the recognition bar. Candidates are dated at recognition, two candles after the final pivot.</p><p>The list covers up to 52 recent closes with all pivots visible on the 84-bar chart. An amber note flags any later close beyond the outermost marked pivot. A candidate describes the formation at recognition, regardless of subsequent performance. Open Pattern history to inspect a past match. The chart overlay is historical. Open 11 patterns for the provisional definitions.</p><h3>Market pressure</h3><p>The five activity indicators use the latest 24 closed bars, even when inspecting an earlier match. Resistance and support use up to 200 bars with a live spot reference. The colored horizontal bands on the chart show those levels when in view. The CoinMarketCap panel has its own range selector. Funding uses the most recent settlement at the candle close. Tap any metric for the underlying figures and methodology.</p><p>'+(staticSite?'This page checks for new snapshots every minute. Futures data comes from Binance in your browser where available. The checked time records the last spot snapshot.':'Binance spot and USDⓈ-M BTCUSDT perpetual data are checked once a minute while visible.')+' Missing feeds are marked unavailable. These indicators describe activity on one exchange and cannot prove motivation or predict the next move.</p>')
 let spotPrice=null,bandPair=[],heatWindow='24h',heatToken=0,heatData=null
 const bandKinds=['resistance','support']
 const bandName=i=>i===0?'Upper resistance':'Lower support'
@@ -439,7 +519,7 @@ setInterval(()=>{if(!document.hidden)loadHeat()},120000)
 
 function tabs(){
  $('tabs').innerHTML=Object.keys(periods).map(k=>'<button aria-pressed="'+(k===tf)+'" class="'+(k===tf?'on':'')+'" data-t="'+k+'">'+labelTF(k)+'</button>').join('')
- document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(tf!==b.dataset.t){tf=b.dataset.t;sel=0;d=null;tabs();load()}})
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(tf!==b.dataset.t){tf=b.dataset.t;sel=-1;d=null;tabs();load()}})
 }
 // The static site loads derivatives from the viewer's browser only where available.
 // All samples must align with the saved candle boundaries, including paired weeks.
@@ -522,7 +602,8 @@ function dataPacket(){
    (stale?'STALE snapshot':'Snapshot')+' | Last candle closed '+bothTimes(d.end),
    'Snapshot checked '+utcText(d.checked)+' UTC | Next candle close '+utcText(d.nextEnd)+' UTC',
    'Last candle open '+fmt(last[1])+' | high '+fmt(last[2])+' | low '+fmt(last[3])+' | close '+fmt(last[4])+' USDT | change '+$('change').textContent+' | volume '+last[5]+' BTC',
-   '', 'PATTERN SCAN | 11 rules | '+d.matches.length+' recent candidates | Prices in USDT'
+   '', 'CURRENT STRUCTURE | '+labelTF(tf), ...currentReading().filter((v,i)=>i!==2&&v),
+   '', 'PATTERN HISTORY | 11 rules | '+d.matches.length+' recent candidates | Prices in USDT'
  ]
  if(!d.matches.length)lines.push('No recent match.')
  d.matches.forEach((m,i)=>{
@@ -591,7 +672,7 @@ async function load(){
    await fillFutures(result)
    if(n!==token)return
  }
- if(!d||d.end!==result.end)sel=0
+ if(!d||d.end!==result.end)sel=-1
  d=result
  $('message').hidden=true;$('content').hidden=false
  const b=tail(d.bars),change=100*(b[4]/b[1]-1)
@@ -600,7 +681,7 @@ async function load(){
  $('status').className=stale?'status':'status ok';$('status').textContent=snapshotLabel(d.end,stale)
  $('chartTitle').textContent=labelTF(tf)+' candles'
  $('source').textContent='Binance spot & perpetuals · Checked '+stamp(d.checked)+' UTC'
- events();updateBands();chart();metrics()
+ events();refreshSwings(d);updateBands();chart();metrics()
  }catch(err){
  if(n!==token)return
  $('status').className='status';$('status').textContent='Feed unavailable'
@@ -610,7 +691,7 @@ async function load(){
 }
 let fetchingSpot=false,lastTradeTime=0
 function noSpot(){
- lastTradeTime=0;spotPrice=null;updateBands()
+ lastTradeTime=0;spotPrice=null;updateBands();updateStructure()
  $('quote').textContent='—'
  $('spotTime').innerHTML='<b class="off">Binance spot</b>Unavailable'
 }
@@ -624,12 +705,12 @@ async function refreshSpot(){
    const data=await response.json(),trade=staticSite?data.at(-1):data
    const price=Number(trade.price),ts=trade.time,age=Date.now()-ts
    if(!Number.isFinite(price)||price<=0||!Number.isSafeInteger(ts)||age>15000||age< -5000)throw Error('Invalid trade')
-   lastTradeTime=ts;spotPrice=price;updateBands()
+   lastTradeTime=ts;spotPrice=price;updateBands();updateStructure();if(d)refreshSwings(d)
    $('quote').textContent=fmt(price)
    $('spotTime').innerHTML='<b>Binance spot</b>'+tradeTimes(ts)
  }catch(e){noSpot()}finally{fetchingSpot=false}
 }
-function expireSpot(){if(lastTradeTime&&Date.now()-lastTradeTime>15000)noSpot()}
+function expireSpot(){if(d&&Date.now()>=d.nextEnd&&$('status').classList.contains('ok')){$('status').className='status';$('status').textContent=snapshotLabel(d.end,true);updateBands();updateStructure();refreshSwings(d)}if(lastTradeTime&&Date.now()-lastTradeTime>15000)noSpot()}
 $('refresh').onclick=()=>{refreshSpot();load();loadHeat()};tabs();load();refreshSpot()
 setInterval(refreshSpot,5000)
 setInterval(expireSpot,1000)
