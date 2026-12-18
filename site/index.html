@@ -921,9 +921,9 @@ function derivativeView(snap,now=Date.now()){
 const contractName=v=>v==='OKX'?'OKX BTC-USDT-SWAP (fallback)':'Binance BTCUSDT perpetual'
 async function fetchOKX(field,t,end){
  const isOI=field==='oi'
- const path=isOI?'rubik/stat/contracts/open-interest-history?instId='+swapOKX+'&period='+periodsOKX[t]+'&limit=100':
+ const path=isOI?'rubik/stat/contracts/open-interest-history?instId='+swapOKX+'&period='+periodsOKX[t]+'&limit=30':
    'public/funding-rate-history?instId='+swapOKX+'&limit=30'
- const response=await fetch('https://www.okx.com/api/v5/'+path,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5500)})
+ const response=await fetch('https://www.okx.com/api/v5/'+path,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000)})
  if(!response.ok)throw Error('OKX unavailable')
  const result=await response.json()
  if(result.code!=='0'||!Array.isArray(result.data))throw Error('Invalid OKX response')
@@ -938,7 +938,7 @@ async function fetchOKX(field,t,end){
  return settlements(result.data.filter(r=>r.instId===swapOKX&&r.instType==='SWAP')
    .map(r=>[derivativeNumber(r.fundingTime),100*derivativeNumber(r.realizedRate)]),end,true)
 }
-async function fillFutures(snap){
+async function fillFutures(snap,updated=()=>{}){
  const tf=snap.tf,intraday=!!periodsOKX[tf],end=intraday?edge(Date.now(),tf):snap.end
  const matching=end===snap.end
  const saved=recentDerivatives.get(tf)
@@ -994,14 +994,20 @@ async function fillFutures(snap){
      current.okx[field]=backup
    }
  }
- await Promise.allSettled([perp(),repair('oi'),repair('fund')])
- if(intraday&&edge(Date.now(),tf)===end)recentDerivatives.set(tf,current)
+ function publishCard(){
+   if(intraday){
+     if(edge(Date.now(),tf)!==end)return
+     recentDerivatives.set(tf,current)
+   }
+   updated()
+ }
+ await Promise.allSettled([perp(),repair('oi'),repair('fund')].map(job=>job.then(publishCard)))
 }
 
 let renderedDerivativesEnd=0
 function repairCards(snapshot){
  if(!staticSite)return
- fillFutures(snapshot).then(()=>{if(d===snapshot)metrics()}).catch(()=>{})
+ fillFutures(snapshot,()=>{if(d===snapshot)metrics()}).catch(()=>{})
 }
 // Export the rendered selection synchronously, without requesting other intervals.
 const utcText=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')
